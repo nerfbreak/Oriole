@@ -36,7 +36,7 @@ fi
 
 if get_pkg_version_code >/dev/null 2>&1; then
   ui_print "- Launching AOT speed compile check in background (log: $CONFIG_DIR/compile.log)"
-  ensure_aot_speed > "$CONFIG_DIR/compile.log" 2>&1 &
+  ensure_aot_speed 2>&1 | cat > "$CONFIG_DIR/compile.log" &
 else
   ui_print "- $PKG not installed yet; skipping AOT compile"
 fi

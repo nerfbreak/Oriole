@@ -66,11 +66,15 @@ is_pkg_speed_compiled() {
 apply_preset() {
   p="$(normalize_preset "${1:-}")"
   case "$p" in
-    cool)     cmd game set --downscale 0.75 --fps 60 "$PKG" ;;
-    balanced) cmd game set --downscale 0.85 --fps 60 "$PKG" ;;
-    sharp)    cmd game set --downscale 0.90 --fps 60 "$PKG" ;;
-    native)   cmd game reset "$PKG" ;;
-  esac || return 1
+    cool)     _out="$(cmd game set --downscale 0.75 --fps 60 "$PKG" 2>&1)" ;;
+    balanced) _out="$(cmd game set --downscale 0.85 --fps 60 "$PKG" 2>&1)" ;;
+    sharp)    _out="$(cmd game set --downscale 0.90 --fps 60 "$PKG" 2>&1)" ;;
+    native)   _out="$(cmd game reset "$PKG" 2>&1)" ;;
+  esac || {
+    [ -n "${_out:-}" ] && printf '%s\n' "$_out" >&2
+    return 1
+  }
+  [ -n "${_out:-}" ] && printf '%s\n' "$_out"
   write_preset "$p"
 }
 
@@ -104,7 +108,11 @@ ensure_aot_speed() {
   if [ "$force" != "1" ] && [ "$force" != "force" ] && [ "$cached" = "$ver" ] && is_pkg_speed_compiled; then
     return 0
   fi
-  cmd package compile -m speed -f "$PKG" || return 1
+  _out="$(cmd package compile -m speed -f "$PKG" 2>&1)" || {
+    [ -n "${_out:-}" ] && printf '%s\n' "$_out" >&2
+    return 1
+  }
+  [ -n "${_out:-}" ] && printf '%s\n' "$_out"
   atomic_write "$CONFIG_DIR/compiled_version" "$ver"
 }
 

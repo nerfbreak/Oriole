@@ -103,11 +103,11 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
   _sys_root="${_sys_root%/}"
   BRIGHTNESS_NODE="$_sys_root/sys/class/backlight/panel0-backlight/brightness"
 
-  ensure_aot_speed >/dev/null 2>&1 &
+  prev_preset="$(read_preset)"
+  [ "$prev_preset" != "off" ] && ensure_aot_speed >/dev/null 2>&1 &
 
   prev_active=0
   prev_pid=""
-  prev_preset="$(read_preset)"
   prev_threads=0
   last_state=""
 

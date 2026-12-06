@@ -111,3 +111,35 @@ ensure_aot_speed() {
   cmd package compile -m speed -f "$PKG" || return 1
   atomic_write "$CONFIG_DIR/compiled_version" "$ver"
 }
+
+case "${0##*/}" in
+  presets.sh|presets.lf.sh)
+    case "${1:-}" in
+      apply)
+        apply_preset "${2:-}" || exit 1
+        printf 'PRESET=%s\n' "$(read_preset)"
+        cmd game list-configs "$PKG" 2>/dev/null || true
+        ;;
+      compile)
+        ensure_aot_speed force || exit 1
+        dexopt="$(dumpsys package "$PKG" 2>/dev/null | grep 'status=' | head -n 1 | sed 's/^ *//')"
+        printf 'DEXOPT=%s\n' "${dexopt:-not-installed}"
+        ;;
+      status)
+        modes="$(cmd game list-modes "$PKG" 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g; s/ *$//')"
+        configs="$(cmd game list-configs "$PKG" 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g; s/ *$//')"
+        dexopt="$(dumpsys package "$PKG" 2>/dev/null | grep 'status=' | head -n 1 | sed 's/^ *//')"
+        data_free="$(df -h /data 2>/dev/null | tail -n 1 | tr -s ' ')"
+        printf 'PRESET=%s\n' "$(read_preset)"
+        printf 'MODES=%s\n' "${modes:-unknown}"
+        printf 'CONFIGS=%s\n' "${configs:-unknown}"
+        printf 'DEXOPT=%s\n' "${dexopt:-not-installed}"
+        printf 'DATA_FREE=%s\n' "${data_free:-unknown}"
+        ;;
+      *)
+        printf 'Usage: %s {apply <cool|balanced|sharp|native>|compile|status}\n' "${0##*/}" >&2
+        exit 1
+        ;;
+    esac
+    ;;
+esac

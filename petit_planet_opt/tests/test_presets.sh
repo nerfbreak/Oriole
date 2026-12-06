@@ -58,6 +58,14 @@ if [ -f "$TMPDIR/state/cmd_fail_count" ]; then
     exit 1
   fi
 fi
+case "\$1 \$2" in
+  "game list-modes")
+    printf 'com.HoYoverse.Planet: mode=custom, modes=[standard,custom]\n'
+    ;;
+  "game list-configs")
+    printf 'com.HoYoverse.Planet: mode=custom, downscale=0.90, fps=60\n'
+    ;;
+esac
 exit 0
 EOF
 chmod 0755 "$TMPDIR/bin/cmd"
@@ -202,6 +210,34 @@ assert_eq "retry rc" "0" "$?"
 assert_file "retry saved" "$CONFIG_DIR/preset" "sharp"
 cmd_lines="$(wc -l < "$TMPDIR/state/cmd.log" | tr -d ' ')"
 assert_eq "retry attempts" "3" "$cmd_lines"
+
+# 12. Direct CLI execution: apply, status, compile
+reset_logs
+printf 'speed\n' > "$TMPDIR/state/dumpsys_mode"
+cli_apply="$(sh "$PRESETS_SH" apply sharp)"
+assert_eq "cli apply rc" "0" "$?"
+assert_file "cli apply saved" "$CONFIG_DIR/preset" "sharp"
+case "$cli_apply" in
+  *"PRESET=sharp"*"downscale=0.90"*) PASS=$((PASS + 1)) ;;
+  *) printf 'FAIL: cli apply output (%s)\n' "$cli_apply" >&2; FAIL=$((FAIL + 1)) ;;
+esac
+
+reset_logs
+cli_status="$(sh "$PRESETS_SH" status)"
+assert_eq "cli status rc" "0" "$?"
+case "$cli_status" in
+  *"PRESET=sharp"*"MODES="*"CONFIGS="*"DEXOPT="*"status=speed"*"DATA_FREE="*) PASS=$((PASS + 1)) ;;
+  *) printf 'FAIL: cli status output (%s)\n' "$cli_status" >&2; FAIL=$((FAIL + 1)) ;;
+esac
+
+reset_logs
+cli_compile="$(sh "$PRESETS_SH" compile)"
+assert_eq "cli compile rc" "0" "$?"
+assert_file "cli compile cmd" "$TMPDIR/state/cmd.log" "package compile -m speed -f com.HoYoverse.Planet"
+case "$cli_compile" in
+  *"DEXOPT="*"status=speed"*) PASS=$((PASS + 1)) ;;
+  *) printf 'FAIL: cli compile output (%s)\n' "$cli_compile" >&2; FAIL=$((FAIL + 1)) ;;
+esac
 
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d assertions failed (%d passed)\n' "$FAIL" "$PASS" >&2

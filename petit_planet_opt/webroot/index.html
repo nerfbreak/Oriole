@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Petit Planet Optimizer</title>
+  <style>
+    :root {
+      --bg: #0d1017;
+      --card: #161b26;
+      --card-alt: #1d2433;
+      --border: #2a3245;
+      --text: #e6edf7;
+      --muted: #8f9bb3;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 16px;
+      padding-top: max(16px, env(safe-area-inset-top));
+      padding-bottom: max(24px, env(safe-area-inset-bottom));
+    }
+
+    .container {
+      max-width: 560px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card-alt);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn:active {
+      opacity: 0.8;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #93c5fd;
+    }
+
+    .banner {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: var(--amber-soft);
+      color: #fde68a;
+      font-size: 0.85rem;
+    }
+
+    .banner.visible {
+      display: block;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--card-alt);
+      color: var(--muted);
+    }
+
+    .pill.ok {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: #86efac;
+    }
+
+    .pill.warn {
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fde68a;
+    }
+
+    .stat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .stat-value {
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-align: right;
+      word-break: break-word;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .status-msg {
+      font-size: 0.8rem;
+      color: var(--muted);
+      min-height: 1.2em;
+    }
+
+    .status-msg.ok {
+      color: #86efac;
+    }
+
+    .status-msg.err {
+      color: #fca5a5;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Petit Planet Optimizer</h1>
+        <div class="subtitle">Pixel 6 (oriole) · Companion for oriole_tuner</div>
+      </div>
+      <button id="refreshBtn" class="btn" type="button">Refresh</button>
+    </header>
+
+    <div id="bridgeBanner" class="banner">
+      KernelSU WebUI bridge (<code>ksu.exec</code>) was not detected. Open this page inside KernelSU Manager to view live status and control presets.
+    </div>
+
+    <section class="card">
+      <div class="card-title">
+        <span>Live Status</span>
+        <span id="presetBadge" class="pill">--</span>
+      </div>
+      <div class="stat-list">
+        <div class="stat-row">
+          <span class="stat-label">Active Preset</span>
+          <span id="statPreset" class="stat-value">--</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Game Mode</span>
+          <span id="statMode" class="stat-value">--</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Scaling &amp; FPS</span>
+          <span id="statConfig" class="stat-value">--</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Dexopt Status</span>
+          <span id="statDexopt" class="stat-value">--</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">/data Free Space</span>
+          <span id="statDataFree" class="stat-value">--</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>Render Presets</span>
+        <span class="pill">com.HoYoverse.Planet</span>
+      </div>
+      <div class="preset-grid">
+        <button class="btn preset-btn" data-preset="cool" type="button">Cool 0.75 / 60fps</button>
+        <button class="btn preset-btn" data-preset="balanced" type="button">Balanced 0.85 / 60fps</button>
+        <button class="btn preset-btn" data-preset="sharp" type="button">Sharp 0.90 / 60fps</button>
+        <button class="btn preset-btn" data-preset="native" type="button">Native Reset</button>
+      </div>
+      <div id="presetMsg" class="status-msg"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>AOT Compilation</span>
+        <span id="dexoptBadge" class="pill">--</span>
+      </div>
+      <button id="compileBtn" class="btn btn-primary" type="button">Compile Speed (Anti-Stutter)</button>
+      <div id="compileMsg" class="status-msg"></div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const SCRIPT = "/data/adb/modules/petit_planet_opt/common/presets.sh";
+      let cbCounter = 0;
+
+      const el = {
+        bridgeBanner: document.getElementById("bridgeBanner"),
+        refreshBtn: document.getElementById("refreshBtn"),
+        presetBadge: document.getElementById("presetBadge"),
+        statPreset: document.getElementById("statPreset"),
+        statMode: document.getElementById("statMode"),
+        statConfig: document.getElementById("statConfig"),
+        statDexopt: document.getElementById("statDexopt"),
+        statDataFree: document.getElementById("statDataFree"),
+        presetButtons: Array.from(document.querySelectorAll(".preset-btn")),
+        presetMsg: document.getElementById("presetMsg"),
+        compileBtn: document.getElementById("compileBtn"),
+        dexoptBadge: document.getElementById("dexoptBadge"),
+        compileMsg: document.getElementById("compileMsg")
+      };
+
+      function hasKsuBridge() {
+        return typeof window.ksu === "object" &&
+          window.ksu !== null &&
+          typeof window.ksu.exec === "function";
+      }
+
+      function normalizeResult(res) {
+        if (res && typeof res === "object" && "errno" in res) {
+          return {
+            errno: Number(res.errno),
+            stdout: String(res.stdout ?? ""),
+            stderr: String(res.stderr ?? "")
+          };
+        }
+        return { errno: -1, stdout: "", stderr: "Unexpected bridge response" };
+      }
+
+      function execShell(cmd, timeoutMs) {
+        if (!hasKsuBridge()) {
+          return Promise.resolve({
+            errno: -1,
+            stdout: "",
+            stderr: "ksu.exec bridge unavailable"
+          });
+        }
+
+        const waitMs = timeoutMs || 8000;
+        return new Promise((resolve) => {
+          const cbName = "__petit_ksu_cb_" + Date.now() + "_" + (++cbCounter);
+          let settled = false;
+
+          const finish = (result) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
+            resolve(result);
+          };
+
+          const timer = setTimeout(() => {
+            finish({ errno: -1, stdout: "", stderr: "Command timed out" });
+          }, waitMs);
+
+          window[cbName] = (errno, stdout, stderr) => {
+            finish({
+              errno: Number(errno),
+              stdout: String(stdout ?? ""),
+              stderr: String(stderr ?? "")
+            });
+          };
+
+          try {
+            let ret;
+            try {
+              ret = window.ksu.exec(cmd, "{}", cbName);
+            } catch (_) {
+              ret = window.ksu.exec(cmd, cbName);
+            }
+
+            if (ret && typeof ret.then === "function") {
+              ret.then(
+                (r) => finish(normalizeResult(r)),
+                (err) => finish({ errno: -1, stdout: "", stderr: String(err) })
+              );
+            } else if (ret && typeof ret === "object" && "errno" in ret) {
+              finish(normalizeResult(ret));
+            }
+          } catch (err) {
+            finish({ errno: -1, stdout: "", stderr: String(err) });
+          }
+        });
+      }
+
+      function setMsg(node, text, kind) {
+        node.textContent = text;
+        node.className = "status-msg" + (kind ? " " + kind : "");
+      }
+
+      function parseKv(stdout) {
+        const out = {};
+        String(stdout || "").split(/\r?\n/).forEach((line) => {
+          const idx = line.indexOf("=");
+          if (idx > 0) {
+            out[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+          }
+        });
+        return out;
+      }
+
+      function extractScalingFps(configs) {
+        if (!configs) return "--";
+        const downscale = configs.match(/downscale=([0-9.]+)|Scaling:([0-9.]+)/i);
+        const fps = configs.match(/fps=([0-9]+)|Fps:([0-9]+)/i);
+        if (downscale || fps) {
+          const s = downscale ? (downscale[1] || downscale[2]) : "1.0";
+          const f = fps ? (fps[1] || fps[2]) : "default";
+          return s + " / " + f + "fps";
+        }
+        return configs;
+      }
+
+      function extractMode(modes) {
+        if (!modes) return "--";
+        if (/\bcustom\b/i.test(modes) && /mode=custom/i.test(modes)) return "custom";
+        if (/mode=standard/i.test(modes)) return "standard";
+        return modes;
+      }
+
+      function extractDataFree(dfLine) {
+        if (!dfLine) return "--";
+        const parts = dfLine.trim().split(/\s+/);
+        if (parts.length >= 5) {
+          return parts[3] + " free (" + parts[4] + " used)";
+        }
+        return dfLine;
+      }
+
+      function setBusy(busy) {
+        el.refreshBtn.disabled = busy;
+        el.compileBtn.disabled = busy;
+        el.presetButtons.forEach((btn) => { btn.disabled = busy; });
+      }
+
+      function updateActivePresetUI(preset) {
+        el.presetBadge.textContent = preset || "--";
+        el.presetBadge.className = "pill" + (preset ? " ok" : "");
+        el.statPreset.textContent = preset || "--";
+        el.presetButtons.forEach((btn) => {
+          btn.classList.toggle("btn-active", btn.dataset.preset === preset);
+        });
+      }
+
+      async function refreshStatus() {
+        if (!hasKsuBridge()) {
+          el.bridgeBanner.classList.add("visible");
+          return;
+        }
+        el.bridgeBanner.classList.remove("visible");
+        setBusy(true);
+        const res = await execShell("sh " + SCRIPT + " status", 8000);
+        setBusy(false);
+
+        if (res.errno !== 0) {
+          setMsg(el.presetMsg, res.stderr || "Failed to read status", "err");
+          return;
+        }
+
+        const kv = parseKv(res.stdout);
+        updateActivePresetUI(kv.PRESET || "balanced");
+        el.statMode.textContent = extractMode(kv.MODES);
+        el.statConfig.textContent = extractScalingFps(kv.CONFIGS);
+        el.statDexopt.textContent = kv.DEXOPT || "--";
+        el.statDataFree.textContent = extractDataFree(kv.DATA_FREE);
+
+        const isSpeed = /status=speed\b/.test(kv.DEXOPT || "");
+        el.dexoptBadge.textContent = isSpeed ? "speed" : "not speed";
+        el.dexoptBadge.className = "pill " + (isSpeed ? "ok" : "warn");
+      }
+
+      async function applyPreset(preset) {
+        setBusy(true);
+        setMsg(el.presetMsg, "Applying " + preset + "...", "");
+        const res = await execShell("sh " + SCRIPT + " apply " + preset, 10000);
+        setBusy(false);
+
+        if (res.errno !== 0) {
+          setMsg(el.presetMsg, res.stderr || "Failed to apply preset", "err");
+          return;
+        }
+        setMsg(el.presetMsg, "Applied preset: " + preset, "ok");
+        await refreshStatus();
+      }
+
+      async function compileSpeed() {
+        setBusy(true);
+        setMsg(el.compileMsg, "Compiling com.HoYoverse.Planet (speed)...", "");
+        const res = await execShell("sh " + SCRIPT + " compile", 120000);
+        setBusy(false);
+
+        if (res.errno !== 0) {
+          setMsg(el.compileMsg, res.stderr || "Compile failed", "err");
+          return;
+        }
+        setMsg(el.compileMsg, "Compile complete: " + (res.stdout || "ok").trim(), "ok");
+        await refreshStatus();
+      }
+
+      el.refreshBtn.addEventListener("click", refreshStatus);
+      el.presetButtons.forEach((btn) => {
+        btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+      });
+      el.compileBtn.addEventListener("click", compileSpeed);
+
+      refreshStatus();
+    })();
+  </script>
+</body>
+</html>

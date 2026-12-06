@@ -1,0 +1,169 @@
+#!/system/bin/sh
+# Preset, AOT speed, and selective thread booster for hok_opt (POSIX / BusyBox ash)
+
+PKG="com.levelinfinite.sgameGlobal.midaspay"
+CONFIG_DIR="${CONFIG_DIR:-/data/adb/hok_opt}"
+PROC_ROOT="${PROC_ROOT:-/proc}"
+BUSYBOX_BIN="${BUSYBOX_BIN:-/data/adb/ksu/bin/busybox}"
+RENICE_BIN="${RENICE_BIN:-/system/bin/renice}"
+IONICE_BIN="${IONICE_BIN:-/system/bin/ionice}"
+
+atomic_write() {
+  target="$1"
+  val="$2"
+  dir="${target%/*}"
+  if [ "$dir" != "$target" ] && [ -n "$dir" ]; then
+    mkdir -p "$dir" || return 1
+  fi
+  tmp="${target}.tmp.$$"
+  if printf '%s\n' "$val" > "$tmp" 2>/dev/null && mv -f "$tmp" "$target" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$tmp" 2>/dev/null
+  printf '%s\n' "$val" > "$target"
+}
+
+normalize_preset() {
+  clean="$(printf '%s' "${1:-}" | tr -d ' \t\r\n')"
+  case "$clean" in
+    balanced|teamfight|off) printf '%s\n' "$clean" ;;
+    *) printf 'balanced\n' ;;
+  esac
+}
+
+read_preset() {
+  if [ -f "$CONFIG_DIR/preset" ]; then
+    raw="$(cat "$CONFIG_DIR/preset" 2>/dev/null || true)"
+    normalize_preset "$raw"
+  else
+    printf 'balanced\n'
+  fi
+}
+
+write_preset() {
+  p="$(normalize_preset "${1:-}")"
+  atomic_write "$CONFIG_DIR/preset" "$p"
+}
+
+next_preset() {
+  p="$(normalize_preset "${1:-}")"
+  case "$p" in
+    balanced)  printf 'teamfight\n' ;;
+    teamfight) printf 'off\n' ;;
+    off)       printf 'balanced\n' ;;
+  esac
+}
+
+get_pkg_version_code() {
+  ver="$(dumpsys package "$PKG" 2>/dev/null | sed -n 's/.*versionCode=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+  if [ -z "$ver" ]; then
+    return 1
+  fi
+  printf '%s\n' "$ver"
+}
+
+is_pkg_speed_compiled() {
+  dumpsys package "$PKG" 2>/dev/null | tr '[]' '  ' | sed 's/$/ /' | grep -q 'status=speed '
+}
+
+ensure_aot_speed() {
+  force="${1:-0}"
+  ver="$(get_pkg_version_code 2>/dev/null || true)"
+  if [ -z "$ver" ]; then
+    return 0
+  fi
+  cached=""
+  if [ -f "$CONFIG_DIR/compiled_version" ]; then
+    cached="$(cat "$CONFIG_DIR/compiled_version" 2>/dev/null | tr -d ' \t\r\n')"
+  fi
+  if [ "$force" != "1" ] && [ "$force" != "force" ] && [ "$cached" = "$ver" ] && is_pkg_speed_compiled; then
+    return 0
+  fi
+  _out="$(cmd package compile -m speed -f "$PKG" 2>&1)" || {
+    [ -n "${_out:-}" ] && printf '%s\n' "$_out" >&2
+    return 1
+  }
+  [ -n "${_out:-}" ] && printf '%s\n' "$_out"
+  atomic_write "$CONFIG_DIR/compiled_version" "$ver"
+}
+
+set_abs_nice() {
+  id="${1:-}"
+  target="${2:-}"
+  if [ -z "$id" ] || [ -z "$target" ]; then
+    return 0
+  fi
+  if [ "${RENICE_MODE:-}" = "abs" ] || [ -x "$BUSYBOX_BIN" ]; then
+    "$BUSYBOX_BIN" renice "$target" -p "$id" >/dev/null 2>&1 || true
+    return 0
+  fi
+  cur="$(ps -o ni= -p "$id" 2>/dev/null | tr -d ' \t\r\n')"
+  case "$cur" in
+    ''|*[!0-9-]*) return 0 ;;
+  esac
+  delta=$((target - cur))
+  if [ "$delta" -eq 0 ]; then
+    return 0
+  fi
+  "$RENICE_BIN" -n "$delta" -p "$id" >/dev/null 2>&1 || true
+}
+
+is_critical_thread() {
+  case "${1:-}" in
+    "UnityMain"|"UnityGfxDeviceW"|"RenderThread"|"Job.worker 0"|"Job.worker 1"|"ShaderCompileWo"|"Loading.AsyncRe"|"mali-cmar-backe"|"mali-utility-wo"|"hwuiTask0"|"hwuiTask1"|"Network Thread0"|"Network Thread1"|"Network Thread2"|"AudioThread"|"AK::IOThread")
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+boost_process() {
+  pid="${1:-}"
+  preset="$(normalize_preset "${2:-}")"
+  if [ -z "$pid" ] || [ "$preset" = "off" ]; then
+    return 0
+  fi
+  set_abs_nice "$pid" -10
+  if [ -x "$IONICE_BIN" ]; then
+    "$IONICE_BIN" -c 2 -n 0 -p "$pid" >/dev/null 2>&1 || true
+  fi
+  if [ "$preset" = "teamfight" ] && [ -d "$PROC_ROOT/$pid/task" ]; then
+    for comm_file in "$PROC_ROOT/$pid/task"/*/comm; do
+      [ -r "$comm_file" ] || continue
+      comm="$(tr -d '\r\n' < "$comm_file" 2>/dev/null || true)"
+      if is_critical_thread "$comm"; then
+        tid_dir="${comm_file%/comm}"
+        tid="${tid_dir##*/}"
+        set_abs_nice "$tid" -12
+      fi
+    done
+  fi
+  return 0
+}
+
+trim_bg_apps() {
+  ime_pkg="$(settings get secure default_input_method 2>/dev/null | sed 's|/.*||' | tr -d ' \t\r\n')"
+  launcher_pkg="$(cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | grep '/' | tail -n 1 | sed 's|/.*||' | tr -d ' \t\r\n')"
+  running_procs="$(ps -A -o name 2>/dev/null || true)"
+  if [ -z "$running_procs" ]; then
+    return 0
+  fi
+  pm list packages -3 2>/dev/null | sed 's/^package://' | tr -d '\r' | while IFS= read -r pkg; do
+    [ -n "$pkg" ] || continue
+    case "$pkg" in
+      "$PKG"|"com.HoYoverse.Planet") continue ;;
+    esac
+    if [ -n "$ime_pkg" ] && [ "$pkg" = "$ime_pkg" ]; then
+      continue
+    fi
+    if [ -n "$launcher_pkg" ] && [ "$pkg" = "$launcher_pkg" ]; then
+      continue
+    fi
+    if printf '%s\n' "$running_procs" | grep -Fqx "$pkg"; then
+      am send-trim-memory "$pkg" RUNNING_CRITICAL >/dev/null 2>&1 || true
+    fi
+  done
+  return 0
+}

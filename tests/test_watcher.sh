@@ -52,6 +52,9 @@ assert_eq "extract mResumedActivity" "com.HoYoverse.Planet" "$pkg"
 pkg="$(printf '  topResumedActivity=ActivityRecord{9f8e7d6 u0 com.lightcore.endlessgradespixelsaga/.UnityPlayerActivity t456}\n' | extract_fg_pkg)"
 assert_eq "extract topResumedActivity" "com.lightcore.endlessgradespixelsaga" "$pkg"
 
+pkg="$(printf '  ResumedActivity: ActivityRecord{175352615 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t2}\n' | extract_fg_pkg)"
+assert_eq "extract ResumedActivity" "com.google.android.apps.nexuslauncher" "$pkg"
+
 pkg="$(printf '  mCurrentFocus=Window{7654321 u0 com.levelinfinite.sgameGlobal.midaspay/com.epicgames.ue4.GameActivity}\n' | extract_fg_pkg)"
 assert_eq "extract mCurrentFocus" "com.levelinfinite.sgameGlobal.midaspay" "$pkg"
 

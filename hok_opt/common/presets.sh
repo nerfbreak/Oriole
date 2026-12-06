@@ -7,6 +7,7 @@ PROC_ROOT="${PROC_ROOT:-/proc}"
 BUSYBOX_BIN="${BUSYBOX_BIN:-/data/adb/ksu/bin/busybox}"
 RENICE_BIN="${RENICE_BIN:-/system/bin/renice}"
 IONICE_BIN="${IONICE_BIN:-/system/bin/ionice}"
+PS_BIN="${PS_BIN:-/system/bin/ps}"
 
 atomic_write() {
   target="$1"
@@ -97,7 +98,7 @@ set_abs_nice() {
     "$BUSYBOX_BIN" renice "$target" -p "$id" >/dev/null 2>&1 || true
     return 0
   fi
-  cur="$(ps -o ni= -p "$id" 2>/dev/null | tr -d ' \t\r\n')"
+  cur="$("$PS_BIN" -o ni= -p "$id" 2>/dev/null | tr -d ' \t\r\n')"
   case "$cur" in
     ''|*[!0-9-]*) return 0 ;;
   esac
@@ -146,7 +147,7 @@ boost_process() {
 trim_bg_apps() {
   ime_pkg="$(settings get secure default_input_method 2>/dev/null | sed 's|/.*||' | tr -d ' \t\r\n')"
   launcher_pkg="$(cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | grep '/' | tail -n 1 | sed 's|/.*||' | tr -d ' \t\r\n')"
-  running_procs="$(ps -A -o name 2>/dev/null || true)"
+  running_procs="$("$PS_BIN" -A -o name 2>/dev/null || true)"
   if [ -z "$running_procs" ]; then
     return 0
   fi

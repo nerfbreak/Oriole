@@ -21,7 +21,7 @@ PRESETS_SH="${PRESETS_SH:-$MODDIR/common/presets.sh}"
 . "$PRESETS_SH"
 
 extract_fg_pkg() {
-  sed -n 's/.*[[:space:]]u[0-9][0-9]*[[:space:]]\{1,\}\([^[:space:]/}]\{1,\}\)\/.*/\1/p' | head -n 1
+  sed -n 's|.*[[:space:]]u[0-9][0-9]*[[:space:]]\{1,\}\([^[:space:]/}]\{1,\}\)/.*|\1|p' | head -n 1
 }
 
 read_sys_val() {

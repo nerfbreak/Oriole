@@ -20,7 +20,7 @@ fi
 . "$MODDIR/common/tunables.sh"
 
 extract_fg_pkg() {
-  sed -n 's/.*[[:space:]]u[0-9][0-9]*[[:space:]]\{1,\}\([^[:space:]/}]\{1,\}\)\/.*/\1/p' | head -n 1
+  sed -n 's|.*[[:space:]]u[0-9][0-9]*[[:space:]]\{1,\}\([^[:space:]/}]\{1,\}\)/.*|\1|p' | head -n 1
 }
 
 is_game_pkg() {

@@ -76,7 +76,7 @@ _read_sys_val() {
 }
 
 _detect_fg_pkg() {
-  _fg="$(dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity' | head -n 1 | extract_fg_pkg)"
+  _fg="$(dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity:' | extract_fg_pkg)"
   if [ -z "$_fg" ]; then
     _fg="$(dumpsys window 2>/dev/null | grep 'mCurrentFocus' | head -n 1 | extract_fg_pkg)"
   fi

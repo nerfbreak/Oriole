@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Oriole Tuner</title>
+  <style>
+    :root {
+      --bg: #0d1017;
+      --card: #161b26;
+      --card-alt: #1d2433;
+      --border: #2a3245;
+      --text: #e6edf7;
+      --muted: #8f9bb3;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 16px;
+      padding-top: max(16px, env(safe-area-inset-top));
+      padding-bottom: max(24px, env(safe-area-inset-bottom));
+    }
+
+    .container {
+      max-width: 560px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card-alt);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn:active {
+      opacity: 0.8;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-danger {
+      background: transparent;
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+    }
+
+    .banner {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: var(--amber-soft);
+      color: #fde68a;
+      font-size: 0.85rem;
+    }
+
+    .banner.visible {
+      display: block;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .badge-game {
+      background: var(--accent-soft);
+      color: #93c5fd;
+      border-color: rgba(59, 130, 246, 0.35);
+    }
+
+    .badge-daily {
+      background: var(--green-soft);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    .badge-warn {
+      background: var(--red-soft);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .badge-neutral {
+      background: var(--card-alt);
+      color: var(--muted);
+      border-color: var(--border);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .metric {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      min-width: 0;
+    }
+
+    .metric-wide {
+      grid-column: 1 / -1;
+    }
+
+    .metric-label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .metric-value {
+      font-size: 0.98rem;
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    .mode-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .mode-btn {
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .mode-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #93c5fd;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      padding: 9px 12px;
+      font-size: 0.875rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    .pkg-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .pkg-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .pkg-name {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      word-break: break-all;
+    }
+
+    .empty-state {
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-align: center;
+      padding: 10px 0;
+    }
+
+    .status-msg {
+      font-size: 0.8rem;
+      min-height: 1.2em;
+      color: var(--muted);
+    }
+
+    .status-msg.error {
+      color: #fca5a5;
+    }
+
+    .status-msg.ok {
+      color: #86efac;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <div>
+        <h1>Oriole Tuner</h1>
+        <div class="subtitle">Pixel 6 Dynamic Game &amp; Battery Control</div>
+      </div>
+      <button id="refreshBtn" class="btn" type="button">Refresh</button>
+    </header>
+
+    <div id="fallbackBanner" class="banner" role="alert">
+      KernelSU WebUI bridge (<code>ksu.exec</code>) was not detected. Open this page inside KernelSU Manager to view live telemetry and edit module settings.
+    </div>
+
+    <section class="card" aria-label="Live Status">
+      <div class="card-header">
+        <span class="card-title">Live Status</span>
+        <span id="profileBadge" class="badge badge-neutral">UNKNOWN</span>
+      </div>
+      <div class="grid">
+        <div class="metric">
+          <div class="metric-label">Mode</div>
+          <div id="valMode" class="metric-value">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Throttled</div>
+          <div id="valThrottled" class="metric-value">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">quiet_therm</div>
+          <div id="valQuiet" class="metric-value">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">BIG Thermal</div>
+          <div id="valBig" class="metric-value">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Mali GPU Freq</div>
+          <div id="valGpu" class="metric-value">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Active Profile</div>
+          <div id="valProfile" class="metric-value">--</div>
+        </div>
+        <div class="metric metric-wide">
+          <div class="metric-label">Foreground Package</div>
+          <div id="valPkg" class="metric-value">--</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Mode Selector">
+      <div class="card-header">
+        <span class="card-title">Mode</span>
+      </div>
+      <div class="mode-group">
+        <button class="btn mode-btn" type="button" data-mode="auto">Auto</button>
+        <button class="btn mode-btn" type="button" data-mode="game">Game</button>
+        <button class="btn mode-btn" type="button" data-mode="daily">Daily</button>
+      </div>
+      <div id="modeMsg" class="status-msg"></div>
+    </section>
+
+    <section class="card" aria-label="Games List">
+      <div class="card-header">
+        <span class="card-title">Games List</span>
+        <span id="gamesCount" class="badge badge-neutral">0</span>
+      </div>
+      <form id="addForm" class="form-row" autocomplete="off">
+        <input id="pkgInput" type="text" placeholder="com.example.game" aria-label="Package name">
+        <button id="addBtn" class="btn btn-primary" type="submit">Add</button>
+      </form>
+      <div id="gamesMsg" class="status-msg"></div>
+      <ul id="pkgList" class="pkg-list"></ul>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const CONFIG_DIR = "/data/adb/oriole_tuner";
+      const MODE_FILE = CONFIG_DIR + "/mode";
+      const STATE_FILE = CONFIG_DIR + "/state";
+      const GAMES_FILE = CONFIG_DIR + "/games.list";
+      const PKG_RE = /^[a-zA-Z0-9._]+$/;
+      const VALID_MODES = ["auto", "game", "daily"];
+
+      let cbCounter = 0;
+      let currentGames = [];
+      let isBusy = false;
+
+      const el = {
+        fallbackBanner: document.getElementById("fallbackBanner"),
+        refreshBtn: document.getElementById("refreshBtn"),
+        profileBadge: document.getElementById("profileBadge"),
+        valMode: document.getElementById("valMode"),
+        valThrottled: document.getElementById("valThrottled"),
+        valQuiet: document.getElementById("valQuiet"),
+        valBig: document.getElementById("valBig"),
+        valGpu: document.getElementById("valGpu"),
+        valProfile: document.getElementById("valProfile"),
+        valPkg: document.getElementById("valPkg"),
+        modeBtns: Array.from(document.querySelectorAll(".mode-btn")),
+        modeMsg: document.getElementById("modeMsg"),
+        gamesCount: document.getElementById("gamesCount"),
+        addForm: document.getElementById("addForm"),
+        pkgInput: document.getElementById("pkgInput"),
+        addBtn: document.getElementById("addBtn"),
+        gamesMsg: document.getElementById("gamesMsg"),
+        pkgList: document.getElementById("pkgList")
+      };
+
+      function hasKsuBridge() {
+        return typeof window.ksu === "object" &&
+          window.ksu !== null &&
+          typeof window.ksu.exec === "function";
+      }
+
+      function normalizeResult(res) {
+        if (res && typeof res === "object" && "errno" in res) {
+          return {
+            errno: Number(res.errno),
+            stdout: String(res.stdout ?? ""),
+            stderr: String(res.stderr ?? "")
+          };
+        }
+        return { errno: -1, stdout: "", stderr: "Unexpected bridge response" };
+      }
+
+      function execShell(cmd) {
+        if (!hasKsuBridge()) {
+          return Promise.resolve({
+            errno: -1,
+            stdout: "",
+            stderr: "ksu.exec bridge unavailable"
+          });
+        }
+
+        return new Promise((resolve) => {
+          const cbName = "__oriole_ksu_cb_" + Date.now() + "_" + (++cbCounter);
+          let settled = false;
+
+          const finish = (result) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
+            resolve(result);
+          };
+
+          const timer = setTimeout(() => {
+            finish({ errno: -1, stdout: "", stderr: "Command timed out" });
+          }, 8000);
+
+          window[cbName] = (errno, stdout, stderr) => {
+            finish({
+              errno: Number(errno),
+              stdout: String(stdout ?? ""),
+              stderr: String(stderr ?? "")
+            });
+          };
+
+          try {
+            let ret;
+            try {
+              ret = window.ksu.exec(cmd, "{}", cbName);
+            } catch (_) {
+              ret = window.ksu.exec(cmd, cbName);
+            }
+
+            if (ret && typeof ret.then === "function") {
+              ret.then(
+                (r) => finish(normalizeResult(r)),
+                (err) => finish({ errno: -1, stdout: "", stderr: String(err) })
+              );
+            } else if (ret && typeof ret === "object" && "errno" in ret) {
+              finish(normalizeResult(ret));
+            }
+          } catch (err) {
+            finish({ errno: -1, stdout: "", stderr: String(err) });
+          }
+        });
+      }
+
+      function setMsg(node, text, kind) {
+        node.textContent = text;
+        node.className = "status-msg" + (kind ? " " + kind : "");
+      }
+
+      function formatTemp(raw) {
+        const n = Number(String(raw || "").trim());
+        if (!raw || Number.isNaN(n)) return "N/A";
+        return (n / 1000).toFixed(1) + " °C";
+      }
+
+      function formatGpuMhz(raw) {
+        const n = Number(String(raw || "").trim());
+        if (!raw || Number.isNaN(n) || n <= 0) return "N/A";
+        return Math.round(n / 1000) + " MHz";
+      }
+
+      function parseKeyValues(text) {
+        const out = {};
+        for (const rawLine of String(text || "").split(/\r?\n/)) {
+          const idx = rawLine.indexOf("=");
+          if (idx <= 0) continue;
+          const k = rawLine.slice(0, idx).trim();
+          const v = rawLine.slice(idx + 1).trim();
+          out[k] = v;
+        }
+        return out;
+      }
+
+      function updateModeButtons(activeMode) {
+        for (const btn of el.modeBtns) {
+          const isActive = btn.dataset.mode === activeMode;
+          btn.classList.toggle("active", isActive);
+        }
+      }
+
+      function renderStatus(data) {
+        const rawMode = (data.MODE || "auto").toLowerCase();
+        const mode = VALID_MODES.includes(rawMode) ? rawMode : "auto";
+        const profile = data.PROFILE || "UNKNOWN";
+        const throttled = data.THROTTLED === "1" ? "1 (Yes)" : (data.THROTTLED === "0" ? "0 (No)" : "--");
+        const pkg = data.PKG || "--";
+
+        el.valMode.textContent = mode;
+        el.valProfile.textContent = profile;
+        el.valThrottled.textContent = throttled;
+        el.valQuiet.textContent = formatTemp(data.QUIET);
+        el.valBig.textContent = formatTemp(data.BIG);
+        el.valGpu.textContent = formatGpuMhz(data.GPU);
+        el.valPkg.textContent = pkg;
+
+        updateModeButtons(mode);
+
+        el.profileBadge.textContent = data.THROTTLED === "1" ? profile + " · THROTTLED" : profile;
+        el.profileBadge.className = "badge " + (
+          data.THROTTLED === "1"
+            ? "badge-warn"
+            : (profile === "GAME" ? "badge-game" : (profile === "DAILY" ? "badge-daily" : "badge-neutral"))
+        );
+      }
+
+      function parseGamesList(stdout) {
+        const seen = new Set();
+        const result = [];
+        for (const rawLine of String(stdout || "").split(/\r?\n/)) {
+          const cleaned = rawLine.replace(/#.*$/, "").trim();
+          if (!cleaned || !PKG_RE.test(cleaned) || seen.has(cleaned)) continue;
+          seen.add(cleaned);
+          result.push(cleaned);
+        }
+        return result;
+      }
+
+      function renderGamesList(games) {
+        currentGames = games;
+        el.gamesCount.textContent = String(games.length);
+        el.pkgList.textContent = "";
+
+        if (games.length === 0) {
+          const empty = document.createElement("li");
+          empty.className = "empty-state";
+          empty.textContent = "No packages configured.";
+          el.pkgList.appendChild(empty);
+          return;
+        }
+
+        for (const pkg of games) {
+          const li = document.createElement("li");
+          li.className = "pkg-item";
+
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "pkg-name";
+          nameSpan.textContent = pkg;
+
+          const rmBtn = document.createElement("button");
+          rmBtn.className = "btn btn-danger";
+          rmBtn.type = "button";
+          rmBtn.textContent = "Remove";
+          rmBtn.disabled = !hasKsuBridge();
+          rmBtn.addEventListener("click", () => removePackage(pkg));
+
+          li.appendChild(nameSpan);
+          li.appendChild(rmBtn);
+          el.pkgList.appendChild(li);
+        }
+      }
+
+      async function loadStatus() {
+        if (!hasKsuBridge()) return;
+        const cmd = [
+          "printf 'MODE=%s\\n' \"$(tr -d ' \\t\\r\\n' < " + MODE_FILE + " 2>/dev/null)\"",
+          "[ -r " + STATE_FILE + " ] && cat " + STATE_FILE + " 2>/dev/null",
+          "printf 'QUIET=%s\\n' \"$(cat /sys/class/thermal/thermal_zone17/temp 2>/dev/null)\"",
+          "printf 'BIG=%s\\n' \"$(cat /sys/class/thermal/thermal_zone9/temp 2>/dev/null)\"",
+          "printf 'GPU=%s\\n' \"$(cat /sys/devices/platform/1c500000.mali/cur_freq 2>/dev/null)\""
+        ].join("; ");
+
+        const res = await execShell(cmd);
+        if (res.errno === 0) {
+          renderStatus(parseKeyValues(res.stdout));
+        }
+      }
+
+      async function loadGames() {
+        if (!hasKsuBridge()) return;
+        const res = await execShell("[ -r " + GAMES_FILE + " ] && cat " + GAMES_FILE + " 2>/dev/null || true");
+        if (res.errno === 0) {
+          renderGamesList(parseGamesList(res.stdout));
+        } else {
+          setMsg(el.gamesMsg, "Failed to read games.list: " + res.stderr, "error");
+        }
+      }
+
+      async function writeMode(mode) {
+        if (!hasKsuBridge() || !VALID_MODES.includes(mode) || isBusy) return;
+        isBusy = true;
+        setMsg(el.modeMsg, "Saving mode...", "");
+        const tmp = MODE_FILE + ".tmp.$$";
+        const cmd = "mkdir -p " + CONFIG_DIR +
+          " && printf '%s\\n' '" + mode + "' > " + tmp +
+          " && mv -f " + tmp + " " + MODE_FILE;
+        const res = await execShell(cmd);
+        isBusy = false;
+
+        if (res.errno === 0) {
+          updateModeButtons(mode);
+          el.valMode.textContent = mode;
+          setMsg(el.modeMsg, "Mode set to " + mode + ".", "ok");
+          setTimeout(loadStatus, 400);
+        } else {
+          setMsg(el.modeMsg, "Failed to set mode: " + (res.stderr || "errno " + res.errno), "error");
+        }
+      }
+
+      async function writeGames(nextGames, okText) {
+        if (!hasKsuBridge() || isBusy) return false;
+        for (const pkg of nextGames) {
+          if (!PKG_RE.test(pkg)) {
+            setMsg(el.gamesMsg, "Invalid package name: " + pkg, "error");
+            return false;
+          }
+        }
+
+        isBusy = true;
+        const tmp = GAMES_FILE + ".tmp.$$";
+        const writeBody = nextGames.length > 0
+          ? "printf '%s\\n' " + nextGames.map((p) => "'" + p + "'").join(" ") + " > " + tmp
+          : ": > " + tmp;
+        const cmd = "mkdir -p " + CONFIG_DIR + " && " + writeBody + " && mv -f " + tmp + " " + GAMES_FILE;
+
+        const res = await execShell(cmd);
+        isBusy = false;
+
+        if (res.errno === 0) {
+          renderGamesList(nextGames);
+          setMsg(el.gamesMsg, okText, "ok");
+          return true;
+        }
+        setMsg(el.gamesMsg, "Failed to save games.list: " + (res.stderr || "errno " + res.errno), "error");
+        return false;
+      }
+
+      async function addPackage(evt) {
+        evt.preventDefault();
+        const pkg = el.pkgInput.value.trim();
+        if (!pkg) {
+          setMsg(el.gamesMsg, "Enter a package name.", "error");
+          return;
+        }
+        if (!PKG_RE.test(pkg)) {
+          setMsg(el.gamesMsg, "Only letters, digits, '.' and '_' are allowed.", "error");
+          return;
+        }
+        if (currentGames.includes(pkg)) {
+          setMsg(el.gamesMsg, pkg + " is already in games.list.", "error");
+          return;
+        }
+        const ok = await writeGames([...currentGames, pkg], "Added " + pkg + ".");
+        if (ok) {
+          el.pkgInput.value = "";
+        }
+      }
+
+      async function removePackage(pkg) {
+        const nextGames = currentGames.filter((item) => item !== pkg);
+        await writeGames(nextGames, "Removed " + pkg + ".");
+      }
+
+      function setControlsEnabled(enabled) {
+        el.refreshBtn.disabled = !enabled;
+        el.addBtn.disabled = !enabled;
+        el.pkgInput.disabled = !enabled;
+        for (const btn of el.modeBtns) {
+          btn.disabled = !enabled;
+        }
+      }
+
+      function init() {
+        for (const btn of el.modeBtns) {
+          btn.addEventListener("click", () => writeMode(btn.dataset.mode));
+        }
+        el.addForm.addEventListener("submit", addPackage);
+        el.refreshBtn.addEventListener("click", () => {
+          loadStatus();
+          loadGames();
+        });
+
+        if (!hasKsuBridge()) {
+          el.fallbackBanner.classList.add("visible");
+          setControlsEnabled(false);
+          renderGamesList([]);
+          return;
+        }
+
+        setControlsEnabled(true);
+        loadStatus();
+        loadGames();
+        setInterval(() => {
+          if (document.visibilityState === "visible") {
+            loadStatus();
+          }
+        }, 3000);
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

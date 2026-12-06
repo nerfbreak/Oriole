@@ -31,11 +31,11 @@ while [ "$j" -lt 15 ]; do
 done
 
 sleep 3
-apply_preset_with_retry "$(read_preset)" 15 2 > "$CONFIG_DIR/service.log" 2>&1 || true
+apply_preset_with_retry "$(read_preset)" 15 2 2>&1 | cat > "$CONFIG_DIR/service.log" || true
 
 (
   sleep 5
-  ensure_aot_speed
-) > "$CONFIG_DIR/compile.log" 2>&1 &
+  ensure_aot_speed 2>&1
+) | cat > "$CONFIG_DIR/compile.log" &
 
 exit 0

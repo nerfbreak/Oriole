@@ -19,9 +19,23 @@ esac
 PRESETS_SH="${PRESETS_SH:-$MODDIR/common/presets.sh}"
 . "$PRESETS_SH"
 
-apply_preset_with_retry "$(read_preset)" 10 2 >/dev/null 2>&1 || true
-
 mkdir -p "$CONFIG_DIR" 2>/dev/null || true
-ensure_aot_speed > "$CONFIG_DIR/compile.log" 2>&1 &
+
+j=0
+while [ "$j" -lt 15 ]; do
+  if cmd game list-modes "$PKG" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 2
+  j=$((j + 1))
+done
+
+sleep 3
+apply_preset_with_retry "$(read_preset)" 15 2 > "$CONFIG_DIR/service.log" 2>&1 || true
+
+(
+  sleep 5
+  ensure_aot_speed
+) > "$CONFIG_DIR/compile.log" 2>&1 &
 
 exit 0

@@ -199,6 +199,7 @@ export PROC_ROOT="$TMPDIR/proc"
 export BUSYBOX_BIN="$TMPDIR/bin/busybox"
 export RENICE_BIN="$TMPDIR/bin/renice"
 export IONICE_BIN="$TMPDIR/bin/ionice"
+export PS_BIN="$TMPDIR/bin/ps"
 
 # shellcheck source=/dev/null
 . "$PRESETS_SH"

@@ -65,10 +65,6 @@ is_pkg_speed_compiled() {
 
 apply_preset() {
   p="$(normalize_preset "${1:-}")"
-  if ! get_pkg_version_code >/dev/null 2>&1; then
-    write_preset "$p" || return 1
-    return 0
-  fi
   case "$p" in
     cool)     cmd game set --downscale 0.75 --fps 60 "$PKG" ;;
     balanced) cmd game set --downscale 0.85 --fps 60 "$PKG" ;;

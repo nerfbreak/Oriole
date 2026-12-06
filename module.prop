@@ -1,0 +1,6 @@
+id=oriole_tuner
+name=Oriole Dynamic Game & Battery Tuner
+version=v1.0.0
+versionCode=1
+author=Oriole
+description=Dynamic GAME/DAILY sysfs & thermal tuner for Pixel 6 (oriole)

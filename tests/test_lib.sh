@@ -1,0 +1,122 @@
+#!/system/bin/sh
+# Unit tests for common/lib.sh (POSIX / BusyBox ash)
+
+set -u
+
+if [ -z "${LIB_SH:-}" ]; then
+  case "$0" in
+    */*) LIB_SH="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)/common/lib.sh" ;;
+    *)   LIB_SH="./common/lib.sh" ;;
+  esac
+fi
+
+FAIL=0
+PASS=0
+
+assert_eq() {
+  label="$1"
+  expected="$2"
+  actual="$3"
+  if [ "$expected" = "$actual" ]; then
+    PASS=$((PASS + 1))
+  else
+    printf 'FAIL: %s (expected=%s actual=%s)\n' "$label" "$expected" "$actual" >&2
+    FAIL=$((FAIL + 1))
+  fi
+}
+
+assert_file() {
+  label="$1"
+  full_path="$2"
+  expected="$3"
+  if [ ! -f "$full_path" ]; then
+    printf 'FAIL: %s (missing file %s)\n' "$label" "$full_path" >&2
+    FAIL=$((FAIL + 1))
+    return
+  fi
+  actual="$(cat "$full_path")"
+  assert_eq "$label" "$expected" "$actual"
+}
+
+assert_contains() {
+  label="$1"
+  haystack="$2"
+  needle="$3"
+  case "$haystack" in
+    *"$needle"*) PASS=$((PASS + 1)) ;;
+    *)
+      printf 'FAIL: %s (missing "%s" in "%s")\n' "$label" "$needle" "$haystack" >&2
+      FAIL=$((FAIL + 1))
+      ;;
+  esac
+}
+
+assert_not_contains() {
+  label="$1"
+  haystack="$2"
+  needle="$3"
+  case "$haystack" in
+    *"$needle"*)
+      printf 'FAIL: %s (unexpected "%s" in "%s")\n' "$label" "$needle" "$haystack" >&2
+      FAIL=$((FAIL + 1))
+      ;;
+    *) PASS=$((PASS + 1)) ;;
+  esac
+}
+
+if [ ! -f "$LIB_SH" ]; then
+  printf 'FAIL: missing %s\n' "$LIB_SH" >&2
+  exit 1
+fi
+
+TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/oriole_lib.XXXXXX" 2>/dev/null || mktemp -d /data/local/tmp/oriole_lib.XXXXXX)"
+trap 'rm -rf "$TMPDIR"' EXIT INT TERM
+
+export SYSFS_ROOT="$TMPDIR"
+. "$LIB_SH"
+
+# 1. extract_fg_pkg
+pkg="$(printf '  mCurrentFocus=Window{7654321 u0 com.levelinfinite.sgameGlobal.midaspay/com.epicgames.ue4.GameActivity}\n' | extract_fg_pkg)"
+assert_eq "extract mCurrentFocus" "com.levelinfinite.sgameGlobal.midaspay" "$pkg"
+
+pkg="$(printf '  mCurrentFocus=Window{abcdef0 u0 NotificationShade}\n' | extract_fg_pkg)"
+assert_eq "extract non-package window" "" "$pkg"
+
+# 2. read_sys_val
+mkdir -p "$TMPDIR/nodes"
+printf '42\n' > "$TMPDIR/nodes/value"
+assert_eq "read_sys_val present" "42" "$(read_sys_val "$TMPDIR/nodes/value" "0")"
+assert_eq "read_sys_val missing default" "0" "$(read_sys_val "$TMPDIR/nodes/nope" "0")"
+assert_eq "read_sys_val missing no default" "" "$(read_sys_val "$TMPDIR/nodes/nope")"
+
+# 3. atomic_write
+assert_eq "atomic_write rc" "0" "$(atomic_write "$TMPDIR/nodes/out" "hello"; printf '%s' "$?")"
+assert_eq "atomic_write content" "hello" "$(cat "$TMPDIR/nodes/out")"
+
+# 4. log_append trims to 200 lines
+LOG="$TMPDIR/log.txt"
+i=1
+while [ "$i" -le 205 ]; do
+  log_append "$LOG" "line$i"
+  i=$((i + 1))
+done
+assert_eq "log_append trims to 200" "200" "$(wc -l < "$LOG" | tr -d ' ')"
+assert_contains "log_append keeps newest" "$(tail -n 1 "$LOG")" "line205"
+
+# 5. pid_alive
+printf '%s\n' "$$" > "$TMPDIR/alive.pid"
+pid_alive "$TMPDIR/alive.pid"
+assert_eq "pid_alive running" "0" "$?"
+printf '999999\n' > "$TMPDIR/dead.pid"
+pid_alive "$TMPDIR/dead.pid"
+assert_eq "pid_alive dead" "1" "$?"
+pid_alive "$TMPDIR/missing.pid"
+assert_eq "pid_alive missing file" "1" "$?"
+
+if [ "$FAIL" -ne 0 ]; then
+  printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2
+  exit 1
+fi
+
+printf 'PASS: %d assertions\n' "$PASS"
+exit 0

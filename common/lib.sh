@@ -1,0 +1,67 @@
+#!/system/bin/sh
+# Shared helpers for the Oriole KernelSU modules.
+# POSIX / BusyBox ash compatible. Sourced by every module; the build copies this
+# file into each zip so no module reaches across directories at runtime.
+#
+# ash has no `local`, so every function keeps its variables in a leading-underscore
+# namespace named for the function. Callers must not use those names.
+
+# Print the foreground package name from a dumpsys focus/activity line.
+extract_fg_pkg() {
+  sed -n 's|.*[[:space:]]u[0-9][0-9]*[[:space:]]\{1,\}\([^[:space:]/}]\{1,\}\)/.*|\1|p' | head -n 1
+}
+
+# Print the first line of a file, or the fallback when it is unreadable.
+read_sys_val() {
+  if [ -r "$1" ]; then
+    IFS= read -r _rsv_v < "$1" 2>/dev/null && printf '%s\n' "$_rsv_v" && return 0
+  fi
+  printf '%s\n' "${2:-}"
+}
+
+# Replace a file's contents atomically. Returns 1 only when both the atomic
+# rename and the direct write fail.
+atomic_write() {
+  _aw_target="$1"
+  _aw_val="$2"
+  _aw_dir="${_aw_target%/*}"
+  if [ "$_aw_dir" != "$_aw_target" ] && [ -n "$_aw_dir" ]; then
+    mkdir -p "$_aw_dir" || return 1
+  fi
+  _aw_tmp="${_aw_target}.tmp.$$"
+  if printf '%s\n' "$_aw_val" > "$_aw_tmp" 2>/dev/null && mv -f "$_aw_tmp" "$_aw_target" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$_aw_tmp" 2>/dev/null
+  printf '%s\n' "$_aw_val" > "$_aw_target"
+}
+
+# Append a timestamped line, keeping the log at 200 lines.
+log_append() {
+  _la_file="$1"
+  shift
+  _la_dir="${_la_file%/*}"
+  if [ "$_la_dir" != "$_la_file" ] && [ -n "$_la_dir" ]; then
+    mkdir -p "$_la_dir" 2>/dev/null
+  fi
+  printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" "$*" >> "$_la_file" 2>/dev/null || return 0
+  _la_n="$(wc -l < "$_la_file" 2>/dev/null | tr -d ' ')"
+  case "$_la_n" in
+    ''|*[!0-9]*) _la_n=0 ;;
+  esac
+  if [ "$_la_n" -gt 200 ]; then
+    tail -n 200 "$_la_file" > "${_la_file}.new" 2>/dev/null && mv -f "${_la_file}.new" "$_la_file" 2>/dev/null
+  fi
+  return 0
+}
+
+# Succeed when the pid recorded in a pidfile is still running.
+pid_alive() {
+  [ -f "$1" ] || return 1
+  _pa_p="$(head -n 1 "$1" 2>/dev/null | tr -d ' \t\r\n')"
+  case "$_pa_p" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  [ -d "/proc/$_pa_p" ] || return 1
+  return 0
+}

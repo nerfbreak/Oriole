@@ -11,7 +11,9 @@ ui_print "- Installing Honor of Kings Optimizer (Oriole)"
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
+set_perm "$MODPATH/uninstall.sh" 0 0 0755
 set_perm "$MODPATH/common/presets.sh" 0 0 0755
+set_perm "$MODPATH/common/watchdog.sh" 0 0 0755
 
 CONFIG_DIR="/data/adb/hok_opt"
 mkdir -p "$CONFIG_DIR"

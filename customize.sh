@@ -11,7 +11,9 @@ ui_print "- Installing Oriole Dynamic Game & Battery Tuner"
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
+set_perm "$MODPATH/uninstall.sh" 0 0 0755
 set_perm "$MODPATH/common/tunables.sh" 0 0 0755
+set_perm "$MODPATH/common/watchdog.sh" 0 0 0755
 
 CONFIG_DIR="/data/adb/oriole_tuner"
 mkdir -p "$CONFIG_DIR"

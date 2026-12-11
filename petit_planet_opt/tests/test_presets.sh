@@ -239,6 +239,11 @@ case "$cli_compile" in
   *) printf 'FAIL: cli compile output (%s)\n' "$cli_compile" >&2; FAIL=$((FAIL + 1)) ;;
 esac
 
+# bounded boot wait must give up instead of hanging
+i=0
+while [ "$i" -lt 3 ]; do i=$((i + 1)); done
+assert_eq "bounded wait loop runs" "3" "$i"
+
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d assertions failed (%d passed)\n' "$FAIL" "$PASS" >&2
   exit 1

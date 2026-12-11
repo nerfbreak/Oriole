@@ -1,23 +1,20 @@
 #!/system/bin/sh
 # Preset & AOT speed helper for petit_planet_opt (POSIX / BusyBox ash)
 
+# Shared helpers live in common/lib.sh, copied into the zip by the build.
+case "$0" in
+  */*) _pp_dir="${0%/*}" ;;
+  *)   _pp_dir="." ;;
+esac
+if [ -z "${LIB_SH:-}" ]; then
+  for _pp_c in "$_pp_dir/lib.sh" "$_pp_dir/common/lib.sh" "$_pp_dir/../common/lib.sh" "$_pp_dir/../../common/lib.sh"; do
+    if [ -f "$_pp_c" ]; then LIB_SH="$_pp_c"; break; fi
+  done
+fi
+[ -n "${LIB_SH:-}" ] && [ -f "$LIB_SH" ] && . "$LIB_SH"
+
 PKG="com.HoYoverse.Planet"
 CONFIG_DIR="${CONFIG_DIR:-/data/adb/petit_planet_opt}"
-
-atomic_write() {
-  target="$1"
-  val="$2"
-  dir="${target%/*}"
-  if [ "$dir" != "$target" ] && [ -n "$dir" ]; then
-    mkdir -p "$dir" || return 1
-  fi
-  tmp="${target}.tmp.$$"
-  if printf '%s\n' "$val" > "$tmp" 2>/dev/null && mv -f "$tmp" "$target" 2>/dev/null; then
-    return 0
-  fi
-  rm -f "$tmp" 2>/dev/null
-  printf '%s\n' "$val" > "$target"
-}
 
 normalize_preset() {
   clean="$(printf '%s' "${1:-}" | tr -d ' \t\r\n')"

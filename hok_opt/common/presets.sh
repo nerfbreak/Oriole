@@ -1,6 +1,18 @@
 #!/system/bin/sh
 # Preset, AOT speed, and selective thread booster for hok_opt (POSIX / BusyBox ash)
 
+# Shared helpers live in common/lib.sh, copied into the zip by the build.
+case "$0" in
+  */*) _hk_dir="${0%/*}" ;;
+  *)   _hk_dir="." ;;
+esac
+if [ -z "${LIB_SH:-}" ]; then
+  for _hk_c in "$_hk_dir/lib.sh" "$_hk_dir/common/lib.sh" "$_hk_dir/../common/lib.sh" "$_hk_dir/../../common/lib.sh"; do
+    if [ -f "$_hk_c" ]; then LIB_SH="$_hk_c"; break; fi
+  done
+fi
+[ -n "${LIB_SH:-}" ] && [ -f "$LIB_SH" ] && . "$LIB_SH"
+
 PKG="com.levelinfinite.sgameGlobal.midaspay"
 CONFIG_DIR="${CONFIG_DIR:-/data/adb/hok_opt}"
 PROC_ROOT="${PROC_ROOT:-/proc}"
@@ -8,21 +20,6 @@ BUSYBOX_BIN="${BUSYBOX_BIN:-/data/adb/ksu/bin/busybox}"
 RENICE_BIN="${RENICE_BIN:-/system/bin/renice}"
 IONICE_BIN="${IONICE_BIN:-/system/bin/ionice}"
 PS_BIN="${PS_BIN:-/system/bin/ps}"
-
-atomic_write() {
-  target="$1"
-  val="$2"
-  dir="${target%/*}"
-  if [ "$dir" != "$target" ] && [ -n "$dir" ]; then
-    mkdir -p "$dir" || return 1
-  fi
-  tmp="${target}.tmp.$$"
-  if printf '%s\n' "$val" > "$tmp" 2>/dev/null && mv -f "$tmp" "$target" 2>/dev/null; then
-    return 0
-  fi
-  rm -f "$tmp" 2>/dev/null
-  printf '%s\n' "$val" > "$target"
-}
 
 normalize_preset() {
   clean="$(printf '%s' "${1:-}" | tr -d ' \t\r\n')"

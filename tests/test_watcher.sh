@@ -121,9 +121,35 @@ write_state "$STATE_FILE" "GAME" "1" "com.HoYoverse.Planet" "43500"
 expected_state='PROFILE=GAME
 THROTTLED=1
 PKG=com.HoYoverse.Planet
-TEMP=43500'
+TEMP=43500
+FG=
+FG_TS=0
+SCREEN=unknown
+THERMAL=unavailable
+THERMAL_NODE='
 actual_state="$(cat "$STATE_FILE")"
-assert_eq "write_state 4 lines" "$expected_state" "$actual_state"
+assert_eq "write_state defaults" "$expected_state" "$actual_state"
+
+# 5. resolve_screen, boot_marker_path, extended write_state
+assert_eq "resolve_screen unknown becomes on" "on" "$(resolve_screen "" "")"
+assert_eq "resolve_screen off stays off" "off" "$(resolve_screen 1 500)"
+assert_eq "resolve_screen on stays on" "on" "$(resolve_screen 2 "")"
+
+assert_eq "boot marker path" "/data/adb/oriole_tuner/.applied.abc" "$(boot_marker_path /data/adb/oriole_tuner abc)"
+assert_eq "boot marker empty boot id" "" "$(boot_marker_path /data/adb/oriole_tuner "")"
+
+STATE_FILE="$TMPDIR/state2"
+write_state "$STATE_FILE" "GAME" "1" "com.HoYoverse.Planet" "43500" "com.HoYoverse.Planet" "1700000000" "on" "quiet_therm" "/sys/class/thermal/thermal_zone1"
+expected_state='PROFILE=GAME
+THROTTLED=1
+PKG=com.HoYoverse.Planet
+TEMP=43500
+FG=com.HoYoverse.Planet
+FG_TS=1700000000
+SCREEN=on
+THERMAL=quiet_therm
+THERMAL_NODE=/sys/class/thermal/thermal_zone1'
+assert_eq "write_state extended lines" "$expected_state" "$(cat "$STATE_FILE")"
 
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2

@@ -65,3 +65,28 @@ pid_alive() {
   [ -d "/proc/$_pa_p" ] || return 1
   return 0
 }
+
+# Map a Display.STATE_* property value and a backlight reading to on/off/unknown.
+# On states: 2 (ON), 5 (VR), 6 (ON_SUSPEND). Off: 1 (OFF), 3 (DOZE), 4 (DOZE_SUSPEND).
+# Doze counts as off for profile purposes: the device is not interactive.
+screen_state_from() {
+  case "${1:-}" in
+    2|5|6) printf 'on\n'; return 0 ;;
+    1|3|4) printf 'off\n'; return 0 ;;
+  esac
+  case "${2:-}" in
+    ''|*[!0-9]*) printf 'unknown\n' ;;
+    0)           printf 'off\n' ;;
+    *)           printf 'on\n' ;;
+  esac
+}
+
+# Read the screen state from the platform, falling back to the backlight node.
+read_screen_state() {
+  _rss_prop="${SCREEN_PROP_OVERRIDE:-}"
+  if [ -z "$_rss_prop" ]; then
+    _rss_prop="$(getprop debug.tracing.screen_state 2>/dev/null | tr -d ' \t\r\n')"
+  fi
+  _rss_bl="$(read_sys_val "${1%/}/sys/class/backlight/panel0-backlight/brightness" "")"
+  screen_state_from "$_rss_prop" "$_rss_bl"
+}

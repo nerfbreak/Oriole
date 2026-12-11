@@ -113,6 +113,20 @@ assert_eq "pid_alive dead" "1" "$?"
 pid_alive "$TMPDIR/missing.pid"
 assert_eq "pid_alive missing file" "1" "$?"
 
+# 6. screen_state_from
+assert_eq "screen prop 2 on" "on" "$(screen_state_from 2 "")"
+assert_eq "screen prop 5 on" "on" "$(screen_state_from 5 "")"
+assert_eq "screen prop 6 on" "on" "$(screen_state_from 6 "")"
+assert_eq "screen prop 1 off" "off" "$(screen_state_from 1 500)"
+assert_eq "screen prop 3 off" "off" "$(screen_state_from 3 500)"
+assert_eq "screen prop 4 off" "off" "$(screen_state_from 4 500)"
+assert_eq "screen prop 0 falls to brightness" "off" "$(screen_state_from 0 0)"
+assert_eq "screen prop 0 brightness on" "on" "$(screen_state_from 0 120)"
+assert_eq "screen empty brightness on" "on" "$(screen_state_from "" 120)"
+assert_eq "screen empty brightness 0" "off" "$(screen_state_from "" 0)"
+assert_eq "screen both empty unknown" "unknown" "$(screen_state_from "" "")"
+assert_eq "screen prop garbage brightness on" "on" "$(screen_state_from bogus 120)"
+
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2
   exit 1

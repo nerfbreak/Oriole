@@ -104,3 +104,18 @@ poll_interval() {
     *)     if [ "$_pi_game" = "1" ]; then printf '5\n'; else printf '10\n'; fi ;;
   esac
 }
+
+# Normalise a thermal reading to millidegrees. Some devices report Celsius.
+# Values outside 0..200 are left alone: 0 is a missing reading, negatives are
+# invalid, and a millidegree value above 200 can only be a real temperature.
+normalize_temp() {
+  _nt_v="${1:-}"
+  case "$_nt_v" in
+    ''|*[!0-9-]*) printf '%s\n' "$_nt_v"; return 0 ;;
+  esac
+  if [ "$_nt_v" -gt 0 ] && [ "$_nt_v" -lt 200 ]; then
+    printf '%s\n' "$((_nt_v * 1000))"
+  else
+    printf '%s\n' "$_nt_v"
+  fi
+}

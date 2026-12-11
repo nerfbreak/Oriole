@@ -137,6 +137,16 @@ assert_eq "poll auto non-game" "10" "$(poll_interval on auto 0)"
 assert_eq "poll unknown screen treated on" "10" "$(poll_interval unknown auto 0)"
 assert_eq "poll unknown mode falls to auto" "10" "$(poll_interval on bogus 0)"
 
+# 8. normalize_temp
+assert_eq "temp millidegrees unchanged" "43500" "$(normalize_temp 43500)"
+assert_eq "temp celsius scaled" "43000" "$(normalize_temp 43)"
+assert_eq "temp 199 scaled" "199000" "$(normalize_temp 199)"
+assert_eq "temp 200 not scaled" "200" "$(normalize_temp 200)"
+assert_eq "temp zero unchanged" "0" "$(normalize_temp 0)"
+assert_eq "temp negative unchanged" "-5000" "$(normalize_temp -5000)"
+assert_eq "temp empty unchanged" "" "$(normalize_temp "")"
+assert_eq "temp garbage unchanged" "abc" "$(normalize_temp abc)"
+
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2
   exit 1

@@ -177,6 +177,13 @@ reset_zones
 mk_zone 0 "soc_therm"
 assert_eq "zone none found" "" "$(find_thermal_zone "$TMPDIR")"
 
+# 10. watchdog pidfile and stop marker
+printf '%s\n' "$$" > "$TMPDIR/wd.pid"
+pid_alive "$TMPDIR/wd.pid"
+assert_eq "watchdog target alive" "0" "$?"
+: > "$TMPDIR/wd.stop"
+assert_eq "watchdog stop marker detected" "0" "$([ -f "$TMPDIR/wd.stop" ]; printf '%s' "$?")"
+
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2
   exit 1

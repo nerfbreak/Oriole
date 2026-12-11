@@ -119,3 +119,38 @@ normalize_temp() {
     printf '%s\n' "$_nt_v"
   fi
 }
+
+# Print the thermal zone node to read for the skin guard.
+# Pixel 6 names the skin sensor quiet_therm; other names and the old fixed
+# index are fallbacks, and an empty result means the guard cannot run.
+find_thermal_zone() {
+  _ftz_root="${1%/}"
+  _ftz_base="$_ftz_root/sys/class/thermal"
+
+  for _ftz_z in "$_ftz_base"/thermal_zone*; do
+    [ -d "$_ftz_z" ] || continue
+    [ "$(read_sys_val "$_ftz_z/type" "")" = "quiet_therm" ] || continue
+    printf '%s\n' "$_ftz_z"
+    return 0
+  done
+
+  for _ftz_z in "$_ftz_base"/thermal_zone*; do
+    [ -d "$_ftz_z" ] || continue
+    case "$(read_sys_val "$_ftz_z/type" "")" in
+      *quiet*) printf '%s\n' "$_ftz_z"; return 0 ;;
+    esac
+  done
+
+  for _ftz_z in "$_ftz_base"/thermal_zone*; do
+    [ -d "$_ftz_z" ] || continue
+    case "$(read_sys_val "$_ftz_z/type" "")" in
+      *skin*) printf '%s\n' "$_ftz_z"; return 0 ;;
+    esac
+  done
+
+  if [ -d "$_ftz_base/thermal_zone17" ]; then
+    printf '%s\n' "$_ftz_base/thermal_zone17"
+    return 0
+  fi
+  return 1
+}

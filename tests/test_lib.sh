@@ -147,6 +147,36 @@ assert_eq "temp negative unchanged" "-5000" "$(normalize_temp -5000)"
 assert_eq "temp empty unchanged" "" "$(normalize_temp "")"
 assert_eq "temp garbage unchanged" "abc" "$(normalize_temp abc)"
 
+# 9. find_thermal_zone
+mk_zone() {
+  mkdir -p "$TMPDIR/sys/class/thermal/thermal_zone$1"
+  printf '%s\n' "$2" > "$TMPDIR/sys/class/thermal/thermal_zone$1/type"
+  printf '30000\n' > "$TMPDIR/sys/class/thermal/thermal_zone$1/temp"
+}
+reset_zones() { rm -rf "$TMPDIR/sys/class/thermal"; mkdir -p "$TMPDIR/sys/class/thermal"; }
+
+reset_zones
+mk_zone 0 "soc_therm"
+mk_zone 1 "quiet_therm"
+assert_eq "zone exact quiet_therm" "$TMPDIR/sys/class/thermal/thermal_zone1" "$(find_thermal_zone "$TMPDIR")"
+
+reset_zones
+mk_zone 0 "soc_therm"
+mk_zone 2 "quiet_therm_adc"
+assert_eq "zone substring quiet" "$TMPDIR/sys/class/thermal/thermal_zone2" "$(find_thermal_zone "$TMPDIR")"
+
+reset_zones
+mk_zone 3 "skin_therm"
+assert_eq "zone substring skin" "$TMPDIR/sys/class/thermal/thermal_zone3" "$(find_thermal_zone "$TMPDIR")"
+
+reset_zones
+mk_zone 17 "unknown_therm"
+assert_eq "zone index 17 fallback" "$TMPDIR/sys/class/thermal/thermal_zone17" "$(find_thermal_zone "$TMPDIR")"
+
+reset_zones
+mk_zone 0 "soc_therm"
+assert_eq "zone none found" "" "$(find_thermal_zone "$TMPDIR")"
+
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2
   exit 1

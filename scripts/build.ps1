@@ -58,7 +58,7 @@ foreach ($mod in $modules) {
     $zipName = "$($mod.Id)-$version.zip"
     $zipPath = Join-Path $distDir $zipName
 
-    $entries = @('module.prop', 'customize.sh', 'service.sh', 'action.sh') + $mod.Extra + @('webroot/index.html')
+    $entries = @('module.prop', 'module.yaml', 'customize.sh', 'service.sh', 'action.sh') + $mod.Extra + @('webroot/index.html')
     if ($mod.Uninstall) { $entries += 'uninstall.sh' }
 
     if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
@@ -79,7 +79,7 @@ foreach ($mod in $modules) {
                 $stagedParent = Split-Path -Parent $staged
                 New-Item -ItemType Directory -Force -Path $stagedParent | Out-Null
 
-                if ($rel -match '\.(sh|html)$' -or $rel -eq 'module.prop') {
+                if ($rel -match '\.(sh|html|yaml)$' -or $rel -eq 'module.prop') {
                     $content = [System.IO.File]::ReadAllText($src, $utf8NoBom) -replace "`r`n", "`n"
                     [System.IO.File]::WriteAllText($staged, $content, $utf8NoBom)
                 } else {

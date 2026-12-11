@@ -90,3 +90,17 @@ read_screen_state() {
   _rss_bl="$(read_sys_val "${1%/}/sys/class/backlight/panel0-backlight/brightness" "")"
   screen_state_from "$_rss_prop" "$_rss_bl"
 }
+
+# Seconds to sleep between foreground polls. No path polls faster than 5s:
+# dumpsys holds the AMS lock and frequent dumps can block activity startup.
+poll_interval() {
+  _pi_screen="${1:-unknown}"
+  _pi_mode="${2:-auto}"
+  _pi_game="${3:-0}"
+  if [ "$_pi_screen" = "off" ]; then printf '20\n'; return 0; fi
+  case "$_pi_mode" in
+    game)  printf '5\n' ;;
+    daily) printf '20\n' ;;
+    *)     if [ "$_pi_game" = "1" ]; then printf '5\n'; else printf '10\n'; fi ;;
+  esac
+}

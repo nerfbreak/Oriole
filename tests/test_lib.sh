@@ -127,6 +127,16 @@ assert_eq "screen empty brightness 0" "off" "$(screen_state_from "" 0)"
 assert_eq "screen both empty unknown" "unknown" "$(screen_state_from "" "")"
 assert_eq "screen prop garbage brightness on" "on" "$(screen_state_from bogus 120)"
 
+# 7. poll_interval
+assert_eq "poll off" "20" "$(poll_interval off auto 0)"
+assert_eq "poll off ignores game" "20" "$(poll_interval off auto 1)"
+assert_eq "poll game mode manual" "5" "$(poll_interval on game 0)"
+assert_eq "poll daily mode manual" "20" "$(poll_interval on daily 0)"
+assert_eq "poll auto game" "5" "$(poll_interval on auto 1)"
+assert_eq "poll auto non-game" "10" "$(poll_interval on auto 0)"
+assert_eq "poll unknown screen treated on" "10" "$(poll_interval unknown auto 0)"
+assert_eq "poll unknown mode falls to auto" "10" "$(poll_interval on bogus 0)"
+
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2
   exit 1

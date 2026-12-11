@@ -112,6 +112,14 @@ assert_eq "shared fg empty package" "" "$(read_shared_fg "$SHARED" 1700000010 30
 printf 'FG=com.levelinfinite.sgameGlobal.midaspay\nFG_TS=bogus\n' > "$SHARED"
 assert_eq "shared fg bad timestamp" "" "$(read_shared_fg "$SHARED" 1700000010 30)"
 
+# 5. A preset change must release the previous boost. Without this,
+#    teamfight -> off leaves the threads at -12 and balanced leaves them there.
+assert_eq "release on preset change to off" "0" "$(should_release_boost 100 100 teamfight off; printf '%s' "$?")"
+assert_eq "release on preset change to balanced" "0" "$(should_release_boost 100 100 teamfight balanced; printf '%s' "$?")"
+assert_eq "release on pid change" "0" "$(should_release_boost 100 200 balanced balanced; printf '%s' "$?")"
+assert_eq "no release when steady" "1" "$(should_release_boost 100 100 teamfight teamfight; printf '%s' "$?")"
+assert_eq "no release without a pid" "1" "$(should_release_boost "" "" teamfight off; printf '%s' "$?")"
+
 assert_eq "hok poll off preset" "30" "$(hok_poll_interval on off 1 0)"
 assert_eq "hok poll not installed" "60" "$(hok_poll_interval on balanced 0 0)"
 assert_eq "hok poll screen off" "20" "$(hok_poll_interval off balanced 1 0)"

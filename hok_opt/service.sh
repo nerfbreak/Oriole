@@ -58,6 +58,20 @@ should_apply_boost() {
   return 1
 }
 
+# A preset change must release the previous boost. Without this, teamfight -> off
+# leaves the threads at -12 and teamfight -> balanced leaves them there too.
+should_release_boost() {
+  _srb_prev_pid="${1:-}"
+  _srb_cur_pid="${2:-}"
+  _srb_prev_preset="${3:-}"
+  _srb_cur_preset="${4:-}"
+  [ -n "$_srb_prev_pid" ] || return 1
+  if [ "$_srb_prev_pid" != "$_srb_cur_pid" ]; then
+    return 0
+  fi
+  [ "$_srb_prev_preset" != "$_srb_cur_preset" ]
+}
+
 # Read the foreground package the tuner cached, when it is fresh enough.
 # This is a cache, not a dependency: an absent or stale file falls through to
 # this module's own detection.
@@ -222,9 +236,9 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
       cur_pid=""
     fi
 
-    # Release the old process before boosting a new one, so a PID change does
-    # not leave the previous game's threads at -12.
-    if [ -n "$prev_pid" ] && [ "$prev_pid" != "$cur_pid" ]; then
+    # Release the old boost before a PID or preset change re-applies one, so a
+    # transition never leaves the previous process at -10/-12 with no re-boost.
+    if should_release_boost "$prev_pid" "$cur_pid" "$prev_preset" "$cur_preset"; then
       restore_boost "$prev_pid"
     fi
 

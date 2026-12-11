@@ -393,7 +393,7 @@ restore_boost 500
 assert_contains "restore main pid to 0" "$(cat "$TMPDIR/state/renice.log")" "abs:0 -p 500"
 assert_contains "restore critical thread to 0" "$(cat "$TMPDIR/state/renice.log")" "abs:0 -p 501"
 assert_not_contains "restore leaves non-critical thread" "$(cat "$TMPDIR/state/renice.log")" " -p 502"
-assert_contains "restore ionice class 0" "$(cat "$TMPDIR/state/ionice.log")" "-c 0 -p 500"
+assert_contains "restore ionice class 0" "$(cat "$TMPDIR/state/ionice.log")" "-c 0 -n 0 -p 500"
 
 # a value the module did not set is left alone
 printf '  -5\n' > "$TMPDIR/state/nice_500"
@@ -408,6 +408,19 @@ printf 'none\n' > "$TMPDIR/state/ioclass_500"
 reset_logs
 restore_boost 500
 assert_file "restore skips ionice when not class 2" "$TMPDIR/state/ionice.log" ""
+
+# toybox prints "Best-effort: prio 4"; the class match must be case-insensitive
+printf '  -10\n' > "$TMPDIR/state/nice_500"
+printf 'Best-effort: prio 4\n' > "$TMPDIR/state/ioclass_500"
+reset_logs
+restore_boost 500
+assert_contains "restore ionice from toybox format" "$(cat "$TMPDIR/state/ionice.log")" "-c 0 -n 0 -p 500"
+
+# "None" is not the class this module sets
+printf 'None\n' > "$TMPDIR/state/ioclass_500"
+reset_logs
+restore_boost 500
+assert_file "restore skips ionice when none" "$TMPDIR/state/ionice.log" ""
 
 # boost_process off restores instead of boosting
 printf '  -10\n' > "$TMPDIR/state/nice_500"

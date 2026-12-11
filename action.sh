@@ -13,7 +13,6 @@ QUIET_NODE="$_sys_root/sys/class/thermal/thermal_zone17/temp"
 BIG_NODE="$_sys_root/sys/class/thermal/thermal_zone9/temp"
 
 mkdir -p "$CONFIG_DIR"
-
 cur_mode="auto"
 if [ -r "$MODE_FILE" ]; then
   _raw="$(tr -d ' \t\r\n' < "$MODE_FILE" 2>/dev/null)"
@@ -43,16 +42,24 @@ fi
 profile="unknown"
 throttled="0"
 pkg=""
+thermal_node=""
 if [ -r "$STATE_FILE" ]; then
   _cr="$(printf '\r')"
   while IFS= read -r _line || [ -n "$_line" ]; do
     _line="${_line%"$_cr"}"
     case "$_line" in
-      PROFILE=*)   profile="${_line#PROFILE=}" ;;
-      THROTTLED=*) throttled="${_line#THROTTLED=}" ;;
-      PKG=*)       pkg="${_line#PKG=}" ;;
+      PROFILE=*)      profile="${_line#PROFILE=}" ;;
+      THROTTLED=*)    throttled="${_line#THROTTLED=}" ;;
+      PKG=*)          pkg="${_line#PKG=}" ;;
+      THERMAL_NODE=*) thermal_node="${_line#THERMAL_NODE=}" ;;
     esac
   done < "$STATE_FILE"
+fi
+
+# The watcher discovers the sensor at runtime; follow it rather than repeating
+# a fixed index that may not exist on this kernel.
+if [ -n "$thermal_node" ]; then
+  QUIET_NODE="$thermal_node/temp"
 fi
 
 fmt_temp() {

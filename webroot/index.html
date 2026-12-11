@@ -584,7 +584,7 @@
         const cmd = [
           "printf 'MODE=%s\\n' \"$(tr -d ' \\t\\r\\n' < " + MODE_FILE + " 2>/dev/null)\"",
           "[ -r " + STATE_FILE + " ] && cat " + STATE_FILE + " 2>/dev/null",
-          "printf 'QUIET=%s\\n' \"$(cat /sys/class/thermal/thermal_zone17/temp 2>/dev/null)\"",
+          "printf 'QUIET=%s\\n' \"$(cat \"$(sed -n 's/^THERMAL_NODE=//p' " + STATE_FILE + " 2>/dev/null)/temp\" 2>/dev/null)\"",
           "printf 'BIG=%s\\n' \"$(cat /sys/class/thermal/thermal_zone9/temp 2>/dev/null)\"",
           "printf 'GPU=%s\\n' \"$(cat /sys/devices/platform/1c500000.mali/cur_freq 2>/dev/null)\""
         ].join("; ");

@@ -32,6 +32,19 @@ assert_rc() {
   assert_eq "$label" "$expected" "$actual"
 }
 
+assert_contains() {
+  label="$1"
+  haystack="$2"
+  needle="$3"
+  case "$haystack" in
+    *"$needle"*) PASS=$((PASS + 1)) ;;
+    *)
+      printf 'FAIL: %s (missing "%s" in "%s")\n' "$label" "$needle" "$haystack" >&2
+      FAIL=$((FAIL + 1))
+      ;;
+  esac
+}
+
 if [ ! -f "$SERVICE_SH" ]; then
   printf 'FAIL: missing %s\n' "$SERVICE_SH" >&2
   exit 1
@@ -150,6 +163,11 @@ SCREEN=on
 THERMAL=quiet_therm
 THERMAL_NODE=/sys/class/thermal/thermal_zone1'
 assert_eq "write_state extended lines" "$expected_state" "$(cat "$STATE_FILE")"
+
+# 6. state always carries a THERMAL_NODE line
+STATE_FILE="$TMPDIR/state3"
+write_state "$STATE_FILE" "DAILY" "0" "boot" "0" "" "0" "on" "unavailable" ""
+assert_contains "state has THERMAL_NODE" "$(cat "$STATE_FILE")" "THERMAL_NODE="
 
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2

@@ -1,0 +1,23 @@
+schemaVersion: 1
+id: hok_opt
+name: Honor of Kings Optimizer (Oriole)
+summary: ART speed compilation and selective thread/I-O boosting for Honor of Kings on the Pixel 6.
+description: README.md
+license: MIT
+homepage: https://github.com/nerfbreak/Oriole
+support: https://github.com/nerfbreak/Oriole/issues
+tags:
+  - kernelsu
+  - root
+  - performance
+  - pixel
+icon: ""
+metamodule: false
+authors:
+  - name: Nerfbreak
+compatibility:
+  androidMinApi: 33
+  architectures:
+    - arm64-v8a
+release:
+  assetPattern: "hok_opt-*.zip"

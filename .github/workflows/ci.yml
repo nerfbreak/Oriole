@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install BusyBox
+        run: sudo apt-get update && sudo apt-get install -y busybox-static
+
+      - name: Syntax check every shell script
+        run: |
+          fail=0
+          for f in $(git ls-files '*.sh'); do
+            if ! busybox ash -n "$f"; then
+              echo "syntax error: $f"
+              fail=1
+            fi
+          done
+          exit "$fail"
+
+      - name: Run shell test suites
+        env:
+          ASH_STANDALONE: "1"
+        run: |
+          fail=0
+          for t in \
+            tests/test_lib.sh \
+            tests/test_backup.sh \
+            tests/test_watchdog.sh \
+            tests/test_tunables.sh \
+            tests/test_watcher.sh \
+            petit_planet_opt/tests/test_presets.sh \
+            hok_opt/tests/test_presets.sh \
+            hok_opt/tests/test_watcher.sh
+          do
+            echo "== $t"
+            if ! busybox ash "$t"; then
+              fail=1
+            fi
+          done
+          exit "$fail"
+
+      - name: Build module zips
+        shell: pwsh
+        run: ./scripts/build.ps1
+
+      - name: Assert zips exist
+        shell: pwsh
+        run: |
+          $zips = Get-ChildItem dist -Filter *.zip
+          if ($zips.Count -ne 3) {
+            throw "Expected 3 zips, found $($zips.Count)"
+          }
+          $zips | ForEach-Object { Write-Host "$($_.Name) $($_.Length) bytes" }

@@ -50,12 +50,12 @@ All three modules are designed for **0% conflict**: `oriole_tuner` exclusively o
 ## Building from Source (Windows PowerShell)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build-zip.ps1
-powershell -ExecutionPolicy Bypass -File scripts/build-petit-zip.ps1
-powershell -ExecutionPolicy Bypass -File scripts/build-hok-zip.ps1
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1
 ```
 
-Outputs are written to `dist/` with normalized LF (`\n`) line endings.
+Builds all three modules. The version is read from each `module.prop`, so a
+version bump needs no script edit. Outputs are written to `dist/` with
+normalized LF (`\n`) line endings.
 
 ## Verification
 All shell unit tests run on-device under `ASH_STANDALONE=1` BusyBox `ash`:

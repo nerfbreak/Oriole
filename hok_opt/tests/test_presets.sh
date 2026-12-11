@@ -75,7 +75,7 @@ trap 'rm -rf "$TMPDIR"' EXIT INT TERM
 mkdir -p "$TMPDIR/bin" "$TMPDIR/cfg" "$TMPDIR/state" "$TMPDIR/proc"
 
 cat > "$TMPDIR/bin/cmd" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 printf '%s\n' "\$*" >> "$TMPDIR/state/cmd.log"
 if [ "\$1 \$2" = "package resolve-activity" ]; then
   printf 'com.google.android.apps.nexuslauncher/.NexusLauncherActivity\n'
@@ -85,7 +85,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/cmd"
 
 cat > "$TMPDIR/bin/dumpsys" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 mode="missing"
 if [ -f "$TMPDIR/state/dumpsys_mode" ]; then
   mode="\$(cat "$TMPDIR/state/dumpsys_mode")"
@@ -115,14 +115,14 @@ EOF
 chmod 0755 "$TMPDIR/bin/dumpsys"
 
 cat > "$TMPDIR/bin/renice" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 printf 'rel:%s\n' "\$*" >> "$TMPDIR/state/renice.log"
 exit 0
 EOF
 chmod 0755 "$TMPDIR/bin/renice"
 
 cat > "$TMPDIR/bin/busybox" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 if [ "\$1" = "renice" ]; then
   shift
   printf 'abs:%s\n' "\$*" >> "$TMPDIR/state/renice.log"
@@ -132,18 +132,29 @@ EOF
 chmod 0755 "$TMPDIR/bin/busybox"
 
 cat > "$TMPDIR/bin/ionice" <<EOF
-#!/system/bin/sh
+#!/bin/sh
+if [ "\$1" = "-p" ]; then
+  p="\${2:-}"
+  if [ -f "$TMPDIR/state/ioclass_\$p" ]; then
+    cat "$TMPDIR/state/ioclass_\$p"
+  else
+    printf 'none\n'
+  fi
+  exit 0
+fi
 printf '%s\n' "\$*" >> "$TMPDIR/state/ionice.log"
 exit 0
 EOF
 chmod 0755 "$TMPDIR/bin/ionice"
 
 cat > "$TMPDIR/bin/ps" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 if [ "\$1" = "-o" ] && [ "\$2" = "ni=" ]; then
   pid="\${4:-}"
   if [ -f "$TMPDIR/state/nice_\$pid" ]; then
     cat "$TMPDIR/state/nice_\$pid"
+  elif [ -f "$TMPDIR/state/nice_default" ]; then
+    cat "$TMPDIR/state/nice_default"
   else
     printf '  0\n'
   fi
@@ -163,7 +174,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/ps"
 
 cat > "$TMPDIR/bin/pm" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 if [ "\$1" = "list" ] && [ "\$2" = "packages" ]; then
   printf 'package:com.levelinfinite.sgameGlobal.midaspay\n'
   printf 'package:com.HoYoverse.Planet\n'
@@ -178,7 +189,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/pm"
 
 cat > "$TMPDIR/bin/settings" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 if [ "\$1 \$2 \$3" = "get secure default_input_method" ]; then
   printf 'com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME\n'
 fi
@@ -187,7 +198,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/settings"
 
 cat > "$TMPDIR/bin/am" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 printf '%s\n' "\$*" >> "$TMPDIR/state/am.log"
 exit 0
 EOF
@@ -367,6 +378,57 @@ assert_not_contains "skip Petit Planet" "$am_out" "com.HoYoverse.Planet"
 assert_not_contains "skip IME" "$am_out" "com.google.android.inputmethod.latin"
 assert_not_contains "skip Launcher" "$am_out" "com.google.android.apps.nexuslauncher"
 assert_not_contains "skip not running" "$am_out" "com.not.running.app"
+
+# restore_boost resets only the values the module set
+mkdir -p "$PROC_ROOT/500/task/500" "$PROC_ROOT/500/task/501" "$PROC_ROOT/500/task/502"
+printf 'binder\n'    > "$PROC_ROOT/500/task/500/comm"
+printf 'UnityMain\n' > "$PROC_ROOT/500/task/501/comm"
+printf 'bd_tracker\n' > "$PROC_ROOT/500/task/502/comm"
+printf '  -10\n' > "$TMPDIR/state/nice_500"
+printf '  -12\n' > "$TMPDIR/state/nice_501"
+printf '  -12\n' > "$TMPDIR/state/nice_502"
+printf '2\n' > "$TMPDIR/state/ioclass_500"
+reset_logs
+restore_boost 500
+assert_contains "restore main pid to 0" "$(cat "$TMPDIR/state/renice.log")" "abs:0 -p 500"
+assert_contains "restore critical thread to 0" "$(cat "$TMPDIR/state/renice.log")" "abs:0 -p 501"
+assert_not_contains "restore leaves non-critical thread" "$(cat "$TMPDIR/state/renice.log")" " -p 502"
+assert_contains "restore ionice class 0" "$(cat "$TMPDIR/state/ionice.log")" "-c 0 -n 0 -p 500"
+
+# a value the module did not set is left alone
+printf '  -5\n' > "$TMPDIR/state/nice_500"
+printf '  -12\n' > "$TMPDIR/state/nice_501"
+reset_logs
+restore_boost 500
+assert_not_contains "restore skips changed main nice" "$(cat "$TMPDIR/state/renice.log")" "-p 500"
+assert_contains "restore still resets thread" "$(cat "$TMPDIR/state/renice.log")" "abs:0 -p 501"
+
+# ionice is left alone when it is not the class this module sets
+printf 'none\n' > "$TMPDIR/state/ioclass_500"
+reset_logs
+restore_boost 500
+assert_file "restore skips ionice when not class 2" "$TMPDIR/state/ionice.log" ""
+
+# toybox prints "Best-effort: prio 4"; the class match must be case-insensitive
+printf '  -10\n' > "$TMPDIR/state/nice_500"
+printf 'Best-effort: prio 4\n' > "$TMPDIR/state/ioclass_500"
+reset_logs
+restore_boost 500
+assert_contains "restore ionice from toybox format" "$(cat "$TMPDIR/state/ionice.log")" "-c 0 -n 0 -p 500"
+
+# "None" is not the class this module sets
+printf 'None\n' > "$TMPDIR/state/ioclass_500"
+reset_logs
+restore_boost 500
+assert_file "restore skips ionice when none" "$TMPDIR/state/ionice.log" ""
+
+# boost_process off restores instead of boosting
+printf '  -10\n' > "$TMPDIR/state/nice_500"
+printf '2\n' > "$TMPDIR/state/ioclass_500"
+reset_logs
+boost_process 500 off
+assert_contains "boost off releases nice" "$(cat "$TMPDIR/state/renice.log")" "abs:0 -p 500"
+assert_not_contains "boost off does not boost" "$(cat "$TMPDIR/state/renice.log")" "abs:-10"
 
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d assertions failed (%d passed)\n' "$FAIL" "$PASS" >&2

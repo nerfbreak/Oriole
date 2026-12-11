@@ -101,6 +101,35 @@ THREADS=16'
 actual_state="$(cat "$STATE_FILE")"
 assert_eq "write_state 4 lines" "$expected_state" "$actual_state"
 
+# 4. read_shared_fg and hok_poll_interval
+SHARED="$TMPDIR/shared_state"
+printf 'PROFILE=GAME\nFG=com.levelinfinite.sgameGlobal.midaspay\nFG_TS=1700000000\n' > "$SHARED"
+assert_eq "shared fg fresh" "com.levelinfinite.sgameGlobal.midaspay" "$(read_shared_fg "$SHARED" 1700000010 30)"
+assert_eq "shared fg stale" "" "$(read_shared_fg "$SHARED" 1700000100 30)"
+assert_eq "shared fg missing file" "" "$(read_shared_fg "$TMPDIR/nope" 1700000010 30)"
+printf 'FG=\nFG_TS=1700000000\n' > "$SHARED"
+assert_eq "shared fg empty package" "" "$(read_shared_fg "$SHARED" 1700000010 30)"
+printf 'FG=com.levelinfinite.sgameGlobal.midaspay\nFG_TS=bogus\n' > "$SHARED"
+assert_eq "shared fg bad timestamp" "" "$(read_shared_fg "$SHARED" 1700000010 30)"
+
+# 5. A preset change must release the previous boost. Without this,
+#    teamfight -> off leaves the threads at -12 and balanced leaves them there.
+assert_eq "release on preset change to off" "0" "$(should_release_boost '100:teamfight' ''; printf '%s' "$?")"
+assert_eq "release on preset change to balanced" "0" "$(should_release_boost '100:teamfight' '100:balanced'; printf '%s' "$?")"
+assert_eq "release on pid change" "0" "$(should_release_boost '100:balanced' '200:balanced'; printf '%s' "$?")"
+assert_eq "no release when steady" "1" "$(should_release_boost '100:teamfight' '100:teamfight'; printf '%s' "$?")"
+assert_eq "no release without a recorded boost" "1" "$(should_release_boost '' '100:balanced'; printf '%s' "$?")"
+
+# 6. boost_sig
+assert_eq "sig pid and preset" "100:teamfight" "$(boost_sig 100 teamfight)"
+assert_eq "sig empty pid" "" "$(boost_sig "" teamfight)"
+
+assert_eq "hok poll off preset" "30" "$(hok_poll_interval on off 1 0)"
+assert_eq "hok poll not installed" "60" "$(hok_poll_interval on balanced 0 0)"
+assert_eq "hok poll screen off" "20" "$(hok_poll_interval off balanced 1 0)"
+assert_eq "hok poll not target" "10" "$(hok_poll_interval on balanced 1 0)"
+assert_eq "hok poll target" "5" "$(hok_poll_interval on balanced 1 1)"
+
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2
   exit 1

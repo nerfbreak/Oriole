@@ -3,7 +3,7 @@
 # Re-applies saved GameManager preset after boot and checks AOT speed status.
 
 i=0
-while [ "$i" -lt 30 ]; do
+while [ "$i" -lt 150 ]; do
   if [ "$(getprop sys.boot_completed 2>/dev/null)" = "1" ]; then
     break
   fi
@@ -31,7 +31,12 @@ while [ "$j" -lt 15 ]; do
 done
 
 sleep 3
-apply_preset_with_retry "$(read_preset)" 15 2 2>&1 | cat > "$CONFIG_DIR/service.log" || true
+apply_preset_with_retry "$(read_preset)" 15 2 > "$CONFIG_DIR/service.log" 2>&1 || true
+
+# Written after the retry redirect, which truncates the same file.
+if [ "$i" -ge 150 ]; then
+  printf 'BOOT=timeout\n' >> "$CONFIG_DIR/service.log"
+fi
 
 (
   sleep 5

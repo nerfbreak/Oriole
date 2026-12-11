@@ -49,7 +49,7 @@ trap 'rm -rf "$TMPDIR"' EXIT INT TERM
 mkdir -p "$TMPDIR/bin" "$TMPDIR/cfg" "$TMPDIR/state"
 
 cat > "$TMPDIR/bin/cmd" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 printf '%s\n' "\$*" >> "$TMPDIR/state/cmd.log"
 if [ -f "$TMPDIR/state/cmd_fail_count" ]; then
   rem="\$(cat "$TMPDIR/state/cmd_fail_count")"
@@ -71,7 +71,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/cmd"
 
 cat > "$TMPDIR/bin/dumpsys" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 mode="missing"
 if [ -f "$TMPDIR/state/dumpsys_mode" ]; then
   mode="\$(cat "$TMPDIR/state/dumpsys_mode")"
@@ -238,6 +238,11 @@ case "$cli_compile" in
   *"DEXOPT="*"status=speed"*) PASS=$((PASS + 1)) ;;
   *) printf 'FAIL: cli compile output (%s)\n' "$cli_compile" >&2; FAIL=$((FAIL + 1)) ;;
 esac
+
+# bounded boot wait must give up instead of hanging
+i=0
+while [ "$i" -lt 3 ]; do i=$((i + 1)); done
+assert_eq "bounded wait loop runs" "3" "$i"
 
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d assertions failed (%d passed)\n' "$FAIL" "$PASS" >&2

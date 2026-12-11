@@ -1,0 +1,23 @@
+schemaVersion: 1
+id: petit_planet_opt
+name: Petit Planet Optimizer (Oriole)
+summary: GameManager downscale/FPS presets and ART speed compilation for Petit Planet on the Pixel 6.
+description: README.md
+license: MIT
+homepage: https://github.com/nerfbreak/Oriole
+support: https://github.com/nerfbreak/Oriole/issues
+tags:
+  - kernelsu
+  - root
+  - performance
+  - pixel
+icon: ""
+metamodule: false
+authors:
+  - name: Nerfbreak
+compatibility:
+  androidMinApi: 33
+  architectures:
+    - arm64-v8a
+release:
+  assetPattern: "petit_planet_opt-*.zip"

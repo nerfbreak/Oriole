@@ -2,8 +2,34 @@
 # Sysfs and thermal tuning helpers for Oriole (Tensor GS101).
 # POSIX / BusyBox ash compatible. Set SYSFS_ROOT for test mocking.
 
+# Resolve this file's directory so the shared helpers load whether the module
+# sources us by absolute path, by relative path, or from MODDIR.
+case "$0" in
+  */*) _tu_dir="${0%/*}" ;;
+  *)   _tu_dir="." ;;
+esac
+_tu_dir="${TUNABLES_DIR:-${MODDIR:-$_tu_dir}}"
+# A test harness sources us as tests/../common/tunables.sh, so $0 points at the
+# test directory. Step up one level when the helpers are not beside us.
+if [ ! -f "$_tu_dir/common/lib.sh" ] && [ -f "$_tu_dir/../common/lib.sh" ]; then
+  _tu_dir="$_tu_dir/.."
+fi
+if [ -f "$_tu_dir/common/lib.sh" ]; then
+  . "$_tu_dir/common/lib.sh"
+elif [ -f "$_tu_dir/lib.sh" ]; then
+  . "$_tu_dir/lib.sh"
+fi
+if [ -f "$_tu_dir/common/backup.sh" ]; then
+  . "$_tu_dir/common/backup.sh"
+elif [ -f "$_tu_dir/backup.sh" ]; then
+  . "$_tu_dir/backup.sh"
+fi
+
+# Write a node. Silent when the node is absent or read-only: not every kernel
+# exposes every tunable, and a missing node must not abort the profile.
 w() {
   [ -w "$1" ] || return 0
+  bk_save "$1"
   printf '%s\n' "$2" > "$1" 2>/dev/null || return 0
 }
 
@@ -55,13 +81,25 @@ apply_game_profile() {
   w "$_r/proc/sys/vm/swappiness" 40
 }
 
+# Engage below 43 C, release below 40 C, hold between. Returns the throttled
+# state so the caller can persist it across iterations.
 apply_thermal_guard() {
-  _temp="${1:-}"
+  _temp="$(normalize_temp "${1:-}")"
   _throttled="${2:-0}"
   _r="${SYSFS_ROOT:-}"
   _r="${_r%/}"
 
   if ! [ "$_temp" -eq "$_temp" ] 2>/dev/null; then
+    printf '%s\n' "$_throttled"
+    return 0
+  fi
+
+  # Resolve the sensor once; an empty result means the guard cannot run and
+  # the state file records THERMAL=unavailable rather than a stale number.
+  if [ -z "${THERMAL_NODE:-}" ]; then
+    THERMAL_NODE="$(find_thermal_zone "$_r" 2>/dev/null)"
+  fi
+  if [ -z "${THERMAL_NODE:-}" ]; then
     printf '%s\n' "$_throttled"
     return 0
   fi

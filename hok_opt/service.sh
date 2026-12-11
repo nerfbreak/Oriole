@@ -26,7 +26,9 @@ extract_fg_pkg() {
 
 read_sys_val() {
   if [ -r "$1" ]; then
-    IFS= read -r _v < "$1" 2>/dev/null && printf '%s\n' "$_v" && return 0
+    _v="$(head -n 1 "$1" 2>/dev/null)"
+    printf '%s\n' "$_v"
+    return 0
   fi
   printf '%s\n' "${2:-}"
 }
@@ -54,6 +56,62 @@ should_apply_boost() {
     return 0
   fi
   return 1
+}
+
+# A boost is identified by pid plus preset. The previous signature is persisted
+# so a release does not depend on catching the exact transition iteration: a
+# missed transition used to leave the game at -10 with no future release.
+boost_sig() {
+  p="${1:-}"
+  r="${2:-}"
+  [ -n "$p" ] || return 0
+  printf '%s:%s\n' "$p" "$r"
+}
+
+# 0 when the recorded boost differs from what is wanted now.
+should_release_boost() {
+  _srb_have="${1:-}"
+  _srb_want="${2:-}"
+  [ -n "$_srb_have" ] || return 1
+  [ "$_srb_have" != "$_srb_want" ]
+}
+
+# Read the foreground package the tuner cached, when it is fresh enough.
+# This is a cache, not a dependency: an absent or stale file falls through to
+# this module's own detection.
+read_shared_fg() {
+  _rsf_file="${1:-}"
+  _rsf_now="${2:-0}"
+  _rsf_age="${3:-30}"
+  [ -r "$_rsf_file" ] || return 0
+
+  _rsf_fg=""
+  _rsf_ts=""
+  while IFS= read -r _rsf_line || [ -n "$_rsf_line" ]; do
+    case "$_rsf_line" in
+      FG=*)    _rsf_fg="${_rsf_line#FG=}" ;;
+      FG_TS=*) _rsf_ts="${_rsf_line#FG_TS=}" ;;
+    esac
+  done < "$_rsf_file"
+
+  [ -n "$_rsf_fg" ] || return 0
+  case "$_rsf_ts" in
+    ''|*[!0-9]*) return 0 ;;
+  esac
+  _rsf_delta=$((_rsf_now - _rsf_ts))
+  if [ "$_rsf_delta" -ge 0 ] && [ "$_rsf_delta" -le "$_rsf_age" ]; then
+    printf '%s\n' "$_rsf_fg"
+  fi
+  return 0
+}
+
+# Seconds between polls. Preset off wins over everything: nothing can be boosted.
+hok_poll_interval() {
+  [ "${2:-}" = "off" ] && { printf '30\n'; return 0; }
+  [ "${3:-1}" = "0" ] && { printf '60\n'; return 0; }
+  [ "${1:-on}" = "off" ] && { printf '20\n'; return 0; }
+  [ "${4:-0}" = "1" ] && { printf '5\n'; return 0; }
+  printf '10\n'
 }
 
 write_state() {
@@ -92,12 +150,18 @@ _count_critical_threads() {
 }
 
 if [ "${HOK_TEST:-0}" != "1" ]; then
+  _boot_wait=0
   while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ]; do
+    _boot_wait=$((_boot_wait + 1))
+    if [ "$_boot_wait" -ge 150 ]; then
+      break
+    fi
     sleep 2
   done
 
   mkdir -p "$CONFIG_DIR" 2>/dev/null || true
   STATE_FILE="$CONFIG_DIR/state"
+  BOOST_FILE="$CONFIG_DIR/boosted"
 
   _sys_root="${SYSFS_ROOT:-}"
   _sys_root="${_sys_root%/}"
@@ -110,6 +174,17 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
   prev_pid=""
   prev_threads=0
   last_state=""
+  _installed=1
+  _install_check=0
+  # Pick up any boost recorded before a restart, so it can still be released.
+  _boost_sig="$(head -n 1 "$BOOST_FILE" 2>/dev/null | tr -d ' \t\r\n')"
+
+  printf '%s\n' "$$" > "$CONFIG_DIR/service.pid" 2>/dev/null
+  # The watchdog restarts this script with ORIOLE_NO_WATCHDOG=1: a restarted
+  # daemon must not spawn a second watchdog, or they multiply on every restart.
+  if [ "${WATCHDOG:-1}" != "0" ] && [ "${ORIOLE_NO_WATCHDOG:-0}" != "1" ] && [ -f "$MODDIR/common/watchdog.sh" ]; then
+    sh "$MODDIR/common/watchdog.sh" "$MODDIR/service.sh" "$CONFIG_DIR/service.pid" "$CONFIG_DIR/service.log" "$CONFIG_DIR/service.stop" &
+  fi
 
   write_state "$STATE_FILE" "$prev_preset" "0" "" "0"
   last_state="${prev_preset}:0::0"
@@ -130,18 +205,36 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
       prev_pid=""
       prev_preset="$cur_preset"
       prev_threads=0
-      sleep 10
+      sleep 20
       continue
     fi
 
+    # Re-check installation occasionally: a game installed while the daemon runs
+    # should start being boosted without a reboot.
+    if [ "$_install_check" -le 0 ]; then
+      if get_pkg_version_code >/dev/null 2>&1; then
+        _installed=1
+      else
+        _installed=0
+      fi
+      _install_check=12
+    fi
+    _install_check=$((_install_check - 1))
+
     cur_preset="$(read_preset)"
-    fg="$(detect_fg_pkg)"
-    if [ "$fg" = "$PKG" ]; then
+    fg="$(read_shared_fg "${SHARED_STATE:-/data/adb/oriole_tuner/state}" "$(date +%s)" 30)"
+    if [ -z "$fg" ]; then
+      fg="$(detect_fg_pkg)"
+    fi
+
+    _is_target=0
+    if [ "$_installed" = "1" ] && [ "$fg" = "$PKG" ]; then
       # shellcheck disable=SC2046
       set -- $(pidof "$PKG" 2>/dev/null)
       cur_pid="${1:-}"
       if [ -n "$cur_pid" ]; then
         cur_active=1
+        _is_target=1
       else
         cur_active=0
       fi
@@ -150,8 +243,22 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
       cur_pid=""
     fi
 
+    # A boost is released whenever the wanted signature differs from the
+    # recorded one. This survives a missed iteration and a daemon restart.
+    _want_sig=""
+    if [ "$cur_active" = "1" ] && [ "$cur_preset" != "off" ]; then
+      _want_sig="$(boost_sig "$cur_pid" "$cur_preset")"
+    fi
+    if should_release_boost "$_boost_sig" "$_want_sig"; then
+      restore_boost "${_boost_sig%%:*}"
+      _boost_sig=""
+      atomic_write "$BOOST_FILE" ""
+    fi
+
     if should_apply_boost "$prev_active" "$prev_pid" "$prev_preset" "$cur_active" "$cur_pid" "$cur_preset"; then
       boost_process "$cur_pid" "$cur_preset"
+      _boost_sig="$_want_sig"
+      atomic_write "$BOOST_FILE" "$_boost_sig"
       if [ "$cur_preset" = "teamfight" ]; then
         trim_bg_apps
         cur_threads="$(_count_critical_threads "$cur_pid")"
@@ -175,6 +282,6 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
     prev_preset="$cur_preset"
     prev_threads="$cur_threads"
 
-    sleep 3
+    sleep "$(hok_poll_interval on "$cur_preset" "$_installed" "$_is_target")"
   done
 fi

@@ -109,6 +109,45 @@ set_abs_nice() {
   "$RENICE_BIN" -n "$delta" -p "$id" >/dev/null 2>&1 || true
 }
 
+# Print a process's current nice, trimmed, or nothing when unreadable.
+read_nice() {
+  [ -n "${1:-}" ] || return 0
+  "$PS_BIN" -o ni= -p "$1" 2>/dev/null | tr -d ' \t\r\n'
+}
+
+# Undo a boost, but only where this module set it. A value the system or another
+# module changed is left alone: fighting the scheduler is worse than a stale nice.
+restore_boost() {
+  _rb_pid="${1:-}"
+  [ -n "$_rb_pid" ] || return 0
+
+  if [ "$(read_nice "$_rb_pid")" = "-10" ]; then
+    set_abs_nice "$_rb_pid" 0
+  fi
+
+  if [ -d "$PROC_ROOT/$_rb_pid/task" ]; then
+    for _rb_cf in "$PROC_ROOT/$_rb_pid/task"/*/comm; do
+      [ -r "$_rb_cf" ] || continue
+      _rb_comm="$(tr -d '\r\n' < "$_rb_cf" 2>/dev/null || true)"
+      if is_critical_thread "$_rb_comm"; then
+        _rb_tid_dir="${_rb_cf%/comm}"
+        _rb_tid="${_rb_tid_dir##*/}"
+        if [ "$(read_nice "$_rb_tid")" = "-12" ]; then
+          set_abs_nice "$_rb_tid" 0
+        fi
+      fi
+    done
+  fi
+
+  if [ -x "$IONICE_BIN" ]; then
+    _rb_class="$("$IONICE_BIN" -p "$_rb_pid" 2>/dev/null | tr -d ' \t\r\n')"
+    if [ "$_rb_class" = "2" ] || [ "$_rb_class" = "best-effort" ]; then
+      "$IONICE_BIN" -c 0 -p "$_rb_pid" >/dev/null 2>&1 || true
+    fi
+  fi
+  return 0
+}
+
 is_critical_thread() {
   case "${1:-}" in
     "UnityMain"|"UnityGfxDeviceW"|"RenderThread"|"Job.worker 0"|"Job.worker 1"|"ShaderCompileWo"|"Loading.AsyncRe"|"mali-cmar-backe"|"mali-utility-wo"|"hwuiTask0"|"hwuiTask1"|"Network Thread0"|"Network Thread1"|"Network Thread2"|"AudioThread"|"AK::IOThread")
@@ -123,7 +162,11 @@ is_critical_thread() {
 boost_process() {
   pid="${1:-}"
   preset="$(normalize_preset "${2:-}")"
-  if [ -z "$pid" ] || [ "$preset" = "off" ]; then
+  if [ -z "$pid" ]; then
+    return 0
+  fi
+  if [ "$preset" = "off" ]; then
+    restore_boost "$pid"
     return 0
   fi
   set_abs_nice "$pid" -10

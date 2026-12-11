@@ -75,7 +75,7 @@ trap 'rm -rf "$TMPDIR"' EXIT INT TERM
 mkdir -p "$TMPDIR/bin" "$TMPDIR/cfg" "$TMPDIR/state" "$TMPDIR/proc"
 
 cat > "$TMPDIR/bin/cmd" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 printf '%s\n' "\$*" >> "$TMPDIR/state/cmd.log"
 if [ "\$1 \$2" = "package resolve-activity" ]; then
   printf 'com.google.android.apps.nexuslauncher/.NexusLauncherActivity\n'
@@ -85,7 +85,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/cmd"
 
 cat > "$TMPDIR/bin/dumpsys" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 mode="missing"
 if [ -f "$TMPDIR/state/dumpsys_mode" ]; then
   mode="\$(cat "$TMPDIR/state/dumpsys_mode")"
@@ -115,14 +115,14 @@ EOF
 chmod 0755 "$TMPDIR/bin/dumpsys"
 
 cat > "$TMPDIR/bin/renice" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 printf 'rel:%s\n' "\$*" >> "$TMPDIR/state/renice.log"
 exit 0
 EOF
 chmod 0755 "$TMPDIR/bin/renice"
 
 cat > "$TMPDIR/bin/busybox" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 if [ "\$1" = "renice" ]; then
   shift
   printf 'abs:%s\n' "\$*" >> "$TMPDIR/state/renice.log"
@@ -132,7 +132,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/busybox"
 
 cat > "$TMPDIR/bin/ionice" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 if [ "\$1" = "-p" ]; then
   p="\${2:-}"
   if [ -f "$TMPDIR/state/ioclass_\$p" ]; then
@@ -148,7 +148,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/ionice"
 
 cat > "$TMPDIR/bin/ps" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 if [ "\$1" = "-o" ] && [ "\$2" = "ni=" ]; then
   pid="\${4:-}"
   if [ -f "$TMPDIR/state/nice_\$pid" ]; then
@@ -174,7 +174,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/ps"
 
 cat > "$TMPDIR/bin/pm" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 if [ "\$1" = "list" ] && [ "\$2" = "packages" ]; then
   printf 'package:com.levelinfinite.sgameGlobal.midaspay\n'
   printf 'package:com.HoYoverse.Planet\n'
@@ -189,7 +189,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/pm"
 
 cat > "$TMPDIR/bin/settings" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 if [ "\$1 \$2 \$3" = "get secure default_input_method" ]; then
   printf 'com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME\n'
 fi
@@ -198,7 +198,7 @@ EOF
 chmod 0755 "$TMPDIR/bin/settings"
 
 cat > "$TMPDIR/bin/am" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 printf '%s\n' "\$*" >> "$TMPDIR/state/am.log"
 exit 0
 EOF

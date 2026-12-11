@@ -42,7 +42,7 @@ fi
 
 # A stand-in daemon: records that it was started.
 cat > "$TMPDIR/service.sh" <<EOF
-#!/system/bin/sh
+#!/bin/sh
 printf 'started\n' >> "$TMPDIR/starts.log"
 EOF
 chmod 0755 "$TMPDIR/service.sh"

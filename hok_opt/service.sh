@@ -58,18 +58,22 @@ should_apply_boost() {
   return 1
 }
 
-# A preset change must release the previous boost. Without this, teamfight -> off
-# leaves the threads at -12 and teamfight -> balanced leaves them there too.
+# A boost is identified by pid plus preset. The previous signature is persisted
+# so a release does not depend on catching the exact transition iteration: a
+# missed transition used to leave the game at -10 with no future release.
+boost_sig() {
+  p="${1:-}"
+  r="${2:-}"
+  [ -n "$p" ] || return 0
+  printf '%s:%s\n' "$p" "$r"
+}
+
+# 0 when the recorded boost differs from what is wanted now.
 should_release_boost() {
-  _srb_prev_pid="${1:-}"
-  _srb_cur_pid="${2:-}"
-  _srb_prev_preset="${3:-}"
-  _srb_cur_preset="${4:-}"
-  [ -n "$_srb_prev_pid" ] || return 1
-  if [ "$_srb_prev_pid" != "$_srb_cur_pid" ]; then
-    return 0
-  fi
-  [ "$_srb_prev_preset" != "$_srb_cur_preset" ]
+  _srb_have="${1:-}"
+  _srb_want="${2:-}"
+  [ -n "$_srb_have" ] || return 1
+  [ "$_srb_have" != "$_srb_want" ]
 }
 
 # Read the foreground package the tuner cached, when it is fresh enough.
@@ -157,6 +161,7 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
 
   mkdir -p "$CONFIG_DIR" 2>/dev/null || true
   STATE_FILE="$CONFIG_DIR/state"
+  BOOST_FILE="$CONFIG_DIR/boosted"
 
   _sys_root="${SYSFS_ROOT:-}"
   _sys_root="${_sys_root%/}"
@@ -171,6 +176,8 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
   last_state=""
   _installed=1
   _install_check=0
+  # Pick up any boost recorded before a restart, so it can still be released.
+  _boost_sig="$(head -n 1 "$BOOST_FILE" 2>/dev/null | tr -d ' \t\r\n')"
 
   printf '%s\n' "$$" > "$CONFIG_DIR/service.pid" 2>/dev/null
   # The watchdog restarts this script with ORIOLE_NO_WATCHDOG=1: a restarted
@@ -236,14 +243,22 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
       cur_pid=""
     fi
 
-    # Release the old boost before a PID or preset change re-applies one, so a
-    # transition never leaves the previous process at -10/-12 with no re-boost.
-    if should_release_boost "$prev_pid" "$cur_pid" "$prev_preset" "$cur_preset"; then
-      restore_boost "$prev_pid"
+    # A boost is released whenever the wanted signature differs from the
+    # recorded one. This survives a missed iteration and a daemon restart.
+    _want_sig=""
+    if [ "$cur_active" = "1" ] && [ "$cur_preset" != "off" ]; then
+      _want_sig="$(boost_sig "$cur_pid" "$cur_preset")"
+    fi
+    if should_release_boost "$_boost_sig" "$_want_sig"; then
+      restore_boost "${_boost_sig%%:*}"
+      _boost_sig=""
+      atomic_write "$BOOST_FILE" ""
     fi
 
     if should_apply_boost "$prev_active" "$prev_pid" "$prev_preset" "$cur_active" "$cur_pid" "$cur_preset"; then
       boost_process "$cur_pid" "$cur_preset"
+      _boost_sig="$_want_sig"
+      atomic_write "$BOOST_FILE" "$_boost_sig"
       if [ "$cur_preset" = "teamfight" ]; then
         trim_bg_apps
         cur_threads="$(_count_critical_threads "$cur_pid")"

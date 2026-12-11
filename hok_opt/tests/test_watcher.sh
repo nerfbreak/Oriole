@@ -114,11 +114,15 @@ assert_eq "shared fg bad timestamp" "" "$(read_shared_fg "$SHARED" 1700000010 30
 
 # 5. A preset change must release the previous boost. Without this,
 #    teamfight -> off leaves the threads at -12 and balanced leaves them there.
-assert_eq "release on preset change to off" "0" "$(should_release_boost 100 100 teamfight off; printf '%s' "$?")"
-assert_eq "release on preset change to balanced" "0" "$(should_release_boost 100 100 teamfight balanced; printf '%s' "$?")"
-assert_eq "release on pid change" "0" "$(should_release_boost 100 200 balanced balanced; printf '%s' "$?")"
-assert_eq "no release when steady" "1" "$(should_release_boost 100 100 teamfight teamfight; printf '%s' "$?")"
-assert_eq "no release without a pid" "1" "$(should_release_boost "" "" teamfight off; printf '%s' "$?")"
+assert_eq "release on preset change to off" "0" "$(should_release_boost '100:teamfight' ''; printf '%s' "$?")"
+assert_eq "release on preset change to balanced" "0" "$(should_release_boost '100:teamfight' '100:balanced'; printf '%s' "$?")"
+assert_eq "release on pid change" "0" "$(should_release_boost '100:balanced' '200:balanced'; printf '%s' "$?")"
+assert_eq "no release when steady" "1" "$(should_release_boost '100:teamfight' '100:teamfight'; printf '%s' "$?")"
+assert_eq "no release without a recorded boost" "1" "$(should_release_boost '' '100:balanced'; printf '%s' "$?")"
+
+# 6. boost_sig
+assert_eq "sig pid and preset" "100:teamfight" "$(boost_sig 100 teamfight)"
+assert_eq "sig empty pid" "" "$(boost_sig "" teamfight)"
 
 assert_eq "hok poll off preset" "30" "$(hok_poll_interval on off 1 0)"
 assert_eq "hok poll not installed" "60" "$(hok_poll_interval on balanced 0 0)"

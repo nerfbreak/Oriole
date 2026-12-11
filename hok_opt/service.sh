@@ -56,6 +56,44 @@ should_apply_boost() {
   return 1
 }
 
+# Read the foreground package the tuner cached, when it is fresh enough.
+# This is a cache, not a dependency: an absent or stale file falls through to
+# this module's own detection.
+read_shared_fg() {
+  _rsf_file="${1:-}"
+  _rsf_now="${2:-0}"
+  _rsf_age="${3:-30}"
+  [ -r "$_rsf_file" ] || return 0
+
+  _rsf_fg=""
+  _rsf_ts=""
+  while IFS= read -r _rsf_line || [ -n "$_rsf_line" ]; do
+    case "$_rsf_line" in
+      FG=*)    _rsf_fg="${_rsf_line#FG=}" ;;
+      FG_TS=*) _rsf_ts="${_rsf_line#FG_TS=}" ;;
+    esac
+  done < "$_rsf_file"
+
+  [ -n "$_rsf_fg" ] || return 0
+  case "$_rsf_ts" in
+    ''|*[!0-9]*) return 0 ;;
+  esac
+  _rsf_delta=$((_rsf_now - _rsf_ts))
+  if [ "$_rsf_delta" -ge 0 ] && [ "$_rsf_delta" -le "$_rsf_age" ]; then
+    printf '%s\n' "$_rsf_fg"
+  fi
+  return 0
+}
+
+# Seconds between polls. Preset off wins over everything: nothing can be boosted.
+hok_poll_interval() {
+  [ "${2:-}" = "off" ] && { printf '30\n'; return 0; }
+  [ "${3:-1}" = "0" ] && { printf '60\n'; return 0; }
+  [ "${1:-on}" = "off" ] && { printf '20\n'; return 0; }
+  [ "${4:-0}" = "1" ] && { printf '5\n'; return 0; }
+  printf '10\n'
+}
+
 write_state() {
   _sf="${1:-}"
   _preset="${2:-balanced}"
@@ -110,6 +148,13 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
   prev_pid=""
   prev_threads=0
   last_state=""
+  _installed=1
+  _install_check=0
+
+  printf '%s\n' "$$" > "$CONFIG_DIR/service.pid" 2>/dev/null
+  if [ "${WATCHDOG:-1}" != "0" ] && [ -f "$MODDIR/common/watchdog.sh" ]; then
+    sh "$MODDIR/common/watchdog.sh" "$MODDIR/service.sh" "$CONFIG_DIR/service.pid" "$CONFIG_DIR/service.log" "$CONFIG_DIR/service.stop" &
+  fi
 
   write_state "$STATE_FILE" "$prev_preset" "0" "" "0"
   last_state="${prev_preset}:0::0"
@@ -130,24 +175,48 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
       prev_pid=""
       prev_preset="$cur_preset"
       prev_threads=0
-      sleep 10
+      sleep 20
       continue
     fi
 
+    # Re-check installation occasionally: a game installed while the daemon runs
+    # should start being boosted without a reboot.
+    if [ "$_install_check" -le 0 ]; then
+      if get_pkg_version_code >/dev/null 2>&1; then
+        _installed=1
+      else
+        _installed=0
+      fi
+      _install_check=12
+    fi
+    _install_check=$((_install_check - 1))
+
     cur_preset="$(read_preset)"
-    fg="$(detect_fg_pkg)"
-    if [ "$fg" = "$PKG" ]; then
+    fg="$(read_shared_fg "${SHARED_STATE:-/data/adb/oriole_tuner/state}" "$(date +%s)" 30)"
+    if [ -z "$fg" ]; then
+      fg="$(detect_fg_pkg)"
+    fi
+
+    _is_target=0
+    if [ "$_installed" = "1" ] && [ "$fg" = "$PKG" ]; then
       # shellcheck disable=SC2046
       set -- $(pidof "$PKG" 2>/dev/null)
       cur_pid="${1:-}"
       if [ -n "$cur_pid" ]; then
         cur_active=1
+        _is_target=1
       else
         cur_active=0
       fi
     else
       cur_active=0
       cur_pid=""
+    fi
+
+    # Release the old process before boosting a new one, so a PID change does
+    # not leave the previous game's threads at -12.
+    if [ -n "$prev_pid" ] && [ "$prev_pid" != "$cur_pid" ]; then
+      restore_boost "$prev_pid"
     fi
 
     if should_apply_boost "$prev_active" "$prev_pid" "$prev_preset" "$cur_active" "$cur_pid" "$cur_preset"; then
@@ -175,6 +244,6 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
     prev_preset="$cur_preset"
     prev_threads="$cur_threads"
 
-    sleep 3
+    sleep "$(hok_poll_interval on "$cur_preset" "$_installed" "$_is_target")"
   done
 fi

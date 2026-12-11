@@ -25,6 +25,19 @@ assert_eq() {
   fi
 }
 
+assert_contains() {
+  label="$1"
+  haystack="$2"
+  needle="$3"
+  case "$haystack" in
+    *"$needle"*) PASS=$((PASS + 1)) ;;
+    *)
+      printf 'FAIL: %s (missing "%s" in "%s")\n' "$label" "$needle" "$haystack" >&2
+      FAIL=$((FAIL + 1))
+      ;;
+  esac
+}
+
 if [ ! -f "$WATCHDOG_SH" ]; then
   printf 'FAIL: missing %s\n' "$WATCHDOG_SH" >&2
   exit 1
@@ -66,6 +79,30 @@ printf '%s\n' "$$" > "$TMPDIR/live.pid"
 : > "$TMPDIR/stop3"
 sh "$TMPDIR/common/watchdog.sh" "$TMPDIR/service.sh" "$TMPDIR/live.pid" "$TMPDIR/wd.log" "$TMPDIR/stop3" >/dev/null 2>&1
 assert_eq "watchdog with live pid does not start" "1" "$([ -f "$TMPDIR/starts.log" ]; printf '%s' "$?")"
+
+# 4. A restarted daemon must be told not to spawn a second watchdog, or the
+#    watchdogs multiply on every restart.
+cat > "$TMPDIR/service.sh" <<EOF
+#!/bin/sh
+printf 'restart:%s\n' "\${ORIOLE_NO_WATCHDOG:-unset}" >> "$TMPDIR/starts.log"
+EOF
+chmod 0755 "$TMPDIR/service.sh"
+: > "$TMPDIR/starts.log"
+printf '999999\n' > "$TMPDIR/dead.pid"
+# Run the watchdog with a stop file created after the first restart. The first
+# loop iteration fires immediately, so the restarted daemon writes within ~1s.
+sh "$TMPDIR/common/watchdog.sh" "$TMPDIR/service.sh" "$TMPDIR/dead.pid" "$TMPDIR/wd.log" "$TMPDIR/stop4" >/dev/null 2>&1 &
+_wd_bg=$!
+_i=0
+while [ "$_i" -lt 8 ]; do
+  [ -s "$TMPDIR/starts.log" ] && break
+  sleep 1
+  _i=$((_i + 1))
+done
+: > "$TMPDIR/stop4"
+kill "$_wd_bg" 2>/dev/null
+wait "$_wd_bg" 2>/dev/null
+assert_contains "restarted daemon gets no-watchdog flag" "$(cat "$TMPDIR/starts.log" 2>/dev/null)" "restart:1"
 
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2

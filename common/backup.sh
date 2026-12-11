@@ -13,7 +13,10 @@ BACKUP_FILE="${BACKUP_FILE:-${CONFIG_DIR:-/data/adb/oriole_tuner}/backup.conf}"
 bk_save() {
   # A restore must not record the value being restored as the original.
   [ "${BK_RESTORING:-0}" = "1" ] && return 0
-  [ -f "$1" ] || return 0
+  # -e, not -f: procfs nodes and FIFOs are not regular files, and a FIFO is how
+  # the st_size=0 truncation is reproduced off-device.
+  [ -e "$1" ] || return 0
+  [ -r "$1" ] || return 0
 
   _bk_dir="${BACKUP_FILE%/*}"
   if [ "$_bk_dir" != "$BACKUP_FILE" ] && [ -n "$_bk_dir" ]; then
@@ -22,7 +25,8 @@ bk_save() {
   grep -qF "$1|" "$BACKUP_FILE" 2>/dev/null && return 0
 
   _bk_v=""
-  IFS= read -r _bk_v < "$1" 2>/dev/null
+  # head, not `read`: mksh truncates procfs reads (st_size=0) to one character.
+  _bk_v="$(head -n 1 "$1" 2>/dev/null)"
   [ -n "$_bk_v" ] || return 0
 
   # Nodes with a selection list (I/O scheduler) print the active entry in

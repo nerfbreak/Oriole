@@ -12,9 +12,13 @@ extract_fg_pkg() {
 }
 
 # Print the first line of a file, or the fallback when it is unreadable.
+# Uses head, not `read`: mksh sizes its read buffer from st_size, and procfs
+# reports st_size=0, which truncates the value to one character ("60" -> "6").
 read_sys_val() {
   if [ -r "$1" ]; then
-    IFS= read -r _rsv_v < "$1" 2>/dev/null && printf '%s\n' "$_rsv_v" && return 0
+    _rsv_v="$(head -n 1 "$1" 2>/dev/null)"
+    printf '%s\n' "$_rsv_v"
+    return 0
   fi
   printf '%s\n' "${2:-}"
 }

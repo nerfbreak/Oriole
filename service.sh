@@ -161,7 +161,9 @@ if [ "${ORIOLE_TEST:-0}" != "1" ]; then
   write_state "$STATE_FILE" "$CUR_PROFILE" "$CUR_THROTTLED" "boot" "$temp_mc" "" "0" "unknown" "$THERMAL_NAME" "$THERMAL_NODE"
   LAST_STATE="${CUR_PROFILE}:${CUR_THROTTLED}:boot:${temp_mc}:unknown"
 
-  if [ "${WATCHDOG:-1}" != "0" ] && [ -f "$MODDIR/common/watchdog.sh" ]; then
+  # The watchdog restarts this script with ORIOLE_NO_WATCHDOG=1: a restarted
+  # daemon must not spawn a second watchdog, or they multiply on every restart.
+  if [ "${WATCHDOG:-1}" != "0" ] && [ "${ORIOLE_NO_WATCHDOG:-0}" != "1" ] && [ -f "$MODDIR/common/watchdog.sh" ]; then
     sh "$MODDIR/common/watchdog.sh" "$MODDIR/service.sh" "$PID_FILE" "$LOG_FILE" "$STOP_FILE" &
   fi
 

@@ -10,6 +10,10 @@ if [ -z "${LIB_SH:-}" ]; then
   esac
 fi
 
+# Root on Android cannot create FIFOs under the shell-owned sticky /data/local/tmp,
+# and the st_size test needs one. Use the test root when it is writable.
+TEST_ROOT="${TEST_ROOT:-}"
+
 FAIL=0
 PASS=0
 
@@ -69,7 +73,7 @@ if [ ! -f "$LIB_SH" ]; then
   exit 1
 fi
 
-TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/oriole_lib.XXXXXX" 2>/dev/null || mktemp -d /data/local/tmp/oriole_lib.XXXXXX)"
+TMPDIR="$(mktemp -d "${TEST_ROOT:-${TMPDIR:-/tmp}}/oriole_lib.XXXXXX" 2>/dev/null || mktemp -d /data/local/tmp/oriole_lib.XXXXXX)"
 trap 'rm -rf "$TMPDIR"' EXIT INT TERM
 
 export SYSFS_ROOT="$TMPDIR"
@@ -183,6 +187,28 @@ pid_alive "$TMPDIR/wd.pid"
 assert_eq "watchdog target alive" "0" "$?"
 : > "$TMPDIR/wd.stop"
 assert_eq "watchdog stop marker detected" "0" "$([ -f "$TMPDIR/wd.stop" ]; printf '%s' "$?")"
+
+# 10. mksh sizes its read buffer from st_size. A node reporting st_size=0 would
+#     truncate to one character, so the helper must use head, not read.
+#     procfs cannot be read as the shell user under SELinux, so simulate it with
+#     a FIFO: st_size is 0 and reading still works.
+if mkfifo "$TMPDIR/size0" 2>/dev/null; then
+  ( printf '60\n' > "$TMPDIR/size0" & ) 2>/dev/null
+  assert_eq "read_sys_val st_size=0 full value" "60" "$(read_sys_val "$TMPDIR/size0" "")"
+fi
+
+# 11. A st_size=0 node must not be recorded truncated
+if [ -p "$TMPDIR/size0" ] || mkfifo "$TMPDIR/size0b" 2>/dev/null; then
+  _fifo="$TMPDIR/size0"
+  [ -p "$_fifo" ] || _fifo="$TMPDIR/size0b"
+  export BACKUP_FILE="$TMPDIR/cfg/proc_backup.conf"
+  mkdir -p "$TMPDIR/cfg"
+  : > "$BACKUP_FILE"
+  . "$(CDPATH='' cd -- "$(dirname -- "$LIB_SH")" && pwd)/backup.sh"
+  ( printf '20\n' > "$_fifo" & ) 2>/dev/null
+  bk_save "$_fifo"
+  assert_contains "bk_save st_size=0 full value" "$(cat "$BACKUP_FILE")" "$_fifo|20"
+fi
 
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2

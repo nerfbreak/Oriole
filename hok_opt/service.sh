@@ -26,7 +26,9 @@ extract_fg_pkg() {
 
 read_sys_val() {
   if [ -r "$1" ]; then
-    IFS= read -r _v < "$1" 2>/dev/null && printf '%s\n' "$_v" && return 0
+    _v="$(head -n 1 "$1" 2>/dev/null)"
+    printf '%s\n' "$_v"
+    return 0
   fi
   printf '%s\n' "${2:-}"
 }
@@ -157,7 +159,9 @@ if [ "${HOK_TEST:-0}" != "1" ]; then
   _install_check=0
 
   printf '%s\n' "$$" > "$CONFIG_DIR/service.pid" 2>/dev/null
-  if [ "${WATCHDOG:-1}" != "0" ] && [ -f "$MODDIR/common/watchdog.sh" ]; then
+  # The watchdog restarts this script with ORIOLE_NO_WATCHDOG=1: a restarted
+  # daemon must not spawn a second watchdog, or they multiply on every restart.
+  if [ "${WATCHDOG:-1}" != "0" ] && [ "${ORIOLE_NO_WATCHDOG:-0}" != "1" ] && [ -f "$MODDIR/common/watchdog.sh" ]; then
     sh "$MODDIR/common/watchdog.sh" "$MODDIR/service.sh" "$CONFIG_DIR/service.pid" "$CONFIG_DIR/service.log" "$CONFIG_DIR/service.stop" &
   fi
 

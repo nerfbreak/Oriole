@@ -68,7 +68,7 @@ fmt_temp() {
     printf 'N/A'
     return 0
   fi
-  IFS= read -r _mc < "$_node" 2>/dev/null || _mc=""
+  _mc="$(head -n 1 "$_node" 2>/dev/null)"
   _mc="$(printf '%s' "$_mc" | tr -d ' \t\r\n')"
   if ! [ "$_mc" -eq "$_mc" ] 2>/dev/null; then
     printf 'N/A'

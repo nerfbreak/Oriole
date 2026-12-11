@@ -33,7 +33,9 @@ while [ ! -f "$_wd_stop" ]; do
   if ! pid_alive "$_wd_pidfile"; then
     log_append "$_wd_log" "watchdog: restarting $_wd_service"
     # A daemon that cannot start must not be hammered; one restart per interval.
-    sh "$_wd_service" >/dev/null 2>&1 &
+    # ORIOLE_NO_WATCHDOG stops the restarted daemon from spawning a second
+    # watchdog, which would otherwise multiply on every restart.
+    ORIOLE_NO_WATCHDOG=1 sh "$_wd_service" >/dev/null 2>&1 &
   fi
   sleep 30
 done

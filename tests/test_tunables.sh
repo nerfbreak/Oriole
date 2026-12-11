@@ -39,6 +39,19 @@ assert_file() {
   assert_eq "$label" "$expected" "$actual"
 }
 
+assert_contains() {
+  label="$1"
+  haystack="$2"
+  needle="$3"
+  case "$haystack" in
+    *"$needle"*) PASS=$((PASS + 1)) ;;
+    *)
+      printf 'FAIL: %s (missing "%s" in "%s")\n' "$label" "$needle" "$haystack" >&2
+      FAIL=$((FAIL + 1))
+      ;;
+  esac
+}
+
 if [ ! -f "$TUNABLES_SH" ]; then
   printf 'FAIL: missing %s\n' "$TUNABLES_SH" >&2
   exit 1
@@ -71,6 +84,12 @@ for rel in $ALL_NODES; do
 done
 
 export SYSFS_ROOT="$TMPDIR"
+export CONFIG_DIR="$TMPDIR/cfg"
+export BACKUP_FILE="$TMPDIR/cfg/backup.conf"
+mkdir -p "$TMPDIR/cfg"
+mkdir -p "$TMPDIR/sys/class/thermal/thermal_zone1"
+printf 'quiet_therm\n' > "$TMPDIR/sys/class/thermal/thermal_zone1/type"
+printf '30000\n' > "$TMPDIR/sys/class/thermal/thermal_zone1/temp"
 . "$TUNABLES_SH"
 
 # 1. GAME profile
@@ -154,6 +173,26 @@ rm -f "$TMPDIR/sys/block/sda/queue/scheduler"
 apply_game_profile
 assert_eq "apply_game_profile with missing scheduler exit 0" "0" "$?"
 assert_file "apply_game_profile still writes remaining nodes" "proc/sys/vm/swappiness" "40"
+
+# 8. Backup records originals before the first write
+: > "$TMPDIR/cfg/backup.conf"
+apply_game_profile
+assert_contains "backup records uclamp.min" "$(cat "$TMPDIR/cfg/backup.conf")" "dev/cpuctl/top-app/cpu.uclamp.min|"
+assert_contains "backup records policy6 freq" "$(cat "$TMPDIR/cfg/backup.conf")" "sys/devices/system/cpu/cpufreq/policy6/sched_pixel/limit_frequency|"
+
+# 9. Celsius input is normalised
+res="$(apply_thermal_guard 43 0)"
+assert_eq "thermal celsius 43->1" "1" "$res"
+assert_file "thermal celsius engages" "sys/devices/system/cpu/cpufreq/policy6/sched_pixel/limit_frequency" "2188000"
+res="$(apply_thermal_guard 39 1)"
+assert_eq "thermal celsius 39->0" "0" "$res"
+
+# 10. Guard is inert when no thermal zone exists
+THERMAL_NODE=""
+mv "$TMPDIR/sys/class/thermal" "$TMPDIR/sys/class/thermal.off"
+res="$(apply_thermal_guard 44000 0)"
+assert_eq "thermal no zone returns throttled unchanged" "0" "$res"
+mv "$TMPDIR/sys/class/thermal.off" "$TMPDIR/sys/class/thermal"
 
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2

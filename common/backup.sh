@@ -24,20 +24,35 @@ bk_save() {
   _bk_v=""
   IFS= read -r _bk_v < "$1" 2>/dev/null
   [ -n "$_bk_v" ] || return 0
+
+  # Nodes with a selection list (I/O scheduler) print the active entry in
+  # brackets, and the kernel rejects a written name that still carries them.
+  case "$_bk_v" in
+    *'['*']'*)
+      _bk_sel="$(printf '%s\n' "$_bk_v" | sed -n 's/.*\[\([^]]*\)\].*/\1/p')"
+      [ -n "$_bk_sel" ] && _bk_v="$_bk_sel"
+      ;;
+  esac
+
   printf '%s|%s\n' "$1" "$_bk_v" >> "$BACKUP_FILE" 2>/dev/null
   return 0
 }
 
-# Write every recorded value back, then empty the backup.
+# Write every recorded value back. Entries whose write fails are kept: a failed
+# restore must not destroy the only copy of the original.
 bk_restore_all() {
   [ -s "$BACKUP_FILE" ] || return 0
   BK_RESTORING=1
+  _br_keep="${BACKUP_FILE}.keep.$$"
+  : > "$_br_keep" 2>/dev/null
   while IFS='|' read -r _br_p _br_v; do
     [ -n "$_br_p" ] || continue
+    # A node that no longer exists has nothing to restore and loses no data.
     [ -f "$_br_p" ] || continue
-    printf '%s\n' "$_br_v" > "$_br_p" 2>/dev/null
+    printf '%s\n' "$_br_v" > "$_br_p" 2>/dev/null && continue
+    printf '%s|%s\n' "$_br_p" "$_br_v" >> "$_br_keep" 2>/dev/null
   done < "$BACKUP_FILE"
-  : > "$BACKUP_FILE" 2>/dev/null
+  mv -f "$_br_keep" "$BACKUP_FILE" 2>/dev/null || : > "$BACKUP_FILE" 2>/dev/null
   BK_RESTORING=0
   return 0
 }

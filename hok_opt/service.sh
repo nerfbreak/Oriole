@@ -130,7 +130,12 @@ _count_critical_threads() {
 }
 
 if [ "${HOK_TEST:-0}" != "1" ]; then
+  _boot_wait=0
   while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ]; do
+    _boot_wait=$((_boot_wait + 1))
+    if [ "$_boot_wait" -ge 150 ]; then
+      break
+    fi
     sleep 2
   done
 

@@ -137,7 +137,9 @@ restore_boost() {
   fi
 
   if [ -x "$IONICE_BIN" ]; then
+    # toybox prints "best-effort: prio 4"; take the class before the colon.
     _rb_class="$("$IONICE_BIN" -p "$_rb_pid" 2>/dev/null | tr -d ' \t\r\n')"
+    _rb_class="${_rb_class%%:*}"
     if [ "$_rb_class" = "2" ] || [ "$_rb_class" = "best-effort" ]; then
       "$IONICE_BIN" -c 0 -p "$_rb_pid" >/dev/null 2>&1 || true
     fi

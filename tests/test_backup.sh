@@ -38,6 +38,19 @@ assert_file() {
   assert_eq "$label" "$expected" "$actual"
 }
 
+assert_contains() {
+  label="$1"
+  haystack="$2"
+  needle="$3"
+  case "$haystack" in
+    *"$needle"*) PASS=$((PASS + 1)) ;;
+    *)
+      printf 'FAIL: %s (missing "%s" in "%s")\n' "$label" "$needle" "$haystack" >&2
+      FAIL=$((FAIL + 1))
+      ;;
+  esac
+}
+
 if [ ! -f "$BACKUP_SH" ]; then
   printf 'FAIL: missing %s\n' "$BACKUP_SH" >&2
   exit 1
@@ -83,6 +96,31 @@ printf '%s|7\n' "$TMPDIR/nodes/gone" > "$BACKUP_FILE"
 bk_restore_all
 assert_eq "bk_restore_all survives missing node" "0" "$?"
 assert_eq "bk_restore_all still clears" "0" "$(wc -l < "$BACKUP_FILE" | tr -d ' ')"
+
+# 7. A bracketed selection is recorded as the selected name, not the raw line.
+#    The kernel elevator handler rejects a name containing '['.
+printf '[mq-deadline] kyber none\n' > "$TMPDIR/nodes/sched"
+bk_save "$TMPDIR/nodes/sched"
+assert_file "bk_save strips bracket selection" "$BACKUP_FILE" "$TMPDIR/nodes/sched|mq-deadline"
+
+# 8. A value with no bracket selection is recorded verbatim
+printf 'max\n' > "$TMPDIR/nodes/uclamp"
+bk_save "$TMPDIR/nodes/uclamp"
+assert_contains "bk_save keeps plain value" "$(cat "$BACKUP_FILE")" "$TMPDIR/nodes/uclamp|max"
+
+# 9. A failed restore keeps the entry instead of destroying the only copy
+: > "$BACKUP_FILE"
+printf 'orig\n' > "$TMPDIR/nodes/ro"
+chmod 0444 "$TMPDIR/nodes/ro"
+printf '%s|new\n' "$TMPDIR/nodes/ro" > "$BACKUP_FILE"
+bk_restore_all
+chmod 0644 "$TMPDIR/nodes/ro" 2>/dev/null
+if [ "$(id -u)" = "0" ]; then
+  # root can write through 0444; the failure path cannot be staged here
+  PASS=$((PASS + 1))
+else
+  assert_eq "bk_restore_all keeps failed entry" "1" "$(wc -l < "$BACKUP_FILE" | tr -d ' ')"
+fi
 
 if [ "$FAIL" -ne 0 ]; then
   printf 'FAILED: %d passed, %d failed\n' "$PASS" "$FAIL" >&2

@@ -12,8 +12,22 @@ _wd_stop="${4:-}"
 
 [ -n "$_wd_service" ] || exit 1
 
+# Runs in a fresh shell with nothing sourced, so the shared helpers must be
+# loaded here. Without them pid_alive fails 127 and the loop restarts forever.
+case "$0" in
+  */*) _wd_dir="${0%/*}" ;;
+  *)   _wd_dir="." ;;
+esac
+for _wd_c in "$_wd_dir/lib.sh" "$_wd_dir/common/lib.sh"; do
+  if [ -f "$_wd_c" ]; then . "$_wd_c"; break; fi
+done
+command -v pid_alive >/dev/null 2>&1 || exit 1
+
 _wd_dir="${_wd_log%/*}"
 [ "$_wd_dir" != "$_wd_log" ] && mkdir -p "$_wd_dir" 2>/dev/null
+
+# Record the watchdog's own pid so uninstall can stop it before restoring.
+printf '%s\n' "$$" > "$_wd_stop.wdpid" 2>/dev/null
 
 while [ ! -f "$_wd_stop" ]; do
   if ! pid_alive "$_wd_pidfile"; then
@@ -23,3 +37,4 @@ while [ ! -f "$_wd_stop" ]; do
   fi
   sleep 30
 done
+rm -f "$_wd_stop.wdpid" 2>/dev/null

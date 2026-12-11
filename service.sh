@@ -148,6 +148,8 @@ if [ "${ORIOLE_TEST:-0}" != "1" ]; then
     log_append "$LOG_FILE" "boot: profile already applied this boot"
   else
     apply_daily_profile
+    # One marker per boot would accumulate forever; keep only this boot's.
+    rm -f "$CONFIG_DIR"/.applied.* 2>/dev/null
     [ -n "$_marker" ] && : > "$_marker" 2>/dev/null
     log_append "$LOG_FILE" "boot: applied DAILY"
   fi

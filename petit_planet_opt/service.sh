@@ -21,10 +21,6 @@ PRESETS_SH="${PRESETS_SH:-$MODDIR/common/presets.sh}"
 
 mkdir -p "$CONFIG_DIR" 2>/dev/null || true
 
-if [ "$i" -ge 150 ]; then
-  printf 'BOOT=timeout\n' > "$CONFIG_DIR/service.log"
-fi
-
 j=0
 while [ "$j" -lt 15 ]; do
   if cmd game list-modes "$PKG" >/dev/null 2>&1; then
@@ -36,6 +32,11 @@ done
 
 sleep 3
 apply_preset_with_retry "$(read_preset)" 15 2 > "$CONFIG_DIR/service.log" 2>&1 || true
+
+# Written after the retry redirect, which truncates the same file.
+if [ "$i" -ge 150 ]; then
+  printf 'BOOT=timeout\n' >> "$CONFIG_DIR/service.log"
+fi
 
 (
   sleep 5
